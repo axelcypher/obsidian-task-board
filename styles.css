@@ -8094,3 +8094,61 @@ li[data-task=b]>p>input:checked {
 .tb_color_red {
 	color: red;
 }
+/* Revamp: per-board folder filter */
+.axlcBoardFolderFilter {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	padding: 8px 12px;
+	border-left: 2px solid var(--interactive-accent);
+}
+
+.axlcBoardFolderFilter-list {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.axlcBoardFolderFilter-entries {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin: 4px 0;
+}
+
+.axlcBoardFolderFilter-entry {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+}
+
+.axlcBoardFolderFilter-entry.is-warning {
+	border-color: var(--text-warning);
+	color: var(--text-warning);
+}
+
+.axlcBoardFolderFilter-remove {
+	padding: 0 4px;
+	height: auto;
+	background: none;
+	box-shadow: none;
+	cursor: pointer;
+}
+
+.axlcBoardFolderFilter-add {
+	display: flex;
+	gap: 6px;
+}
+
+.axlcBoardFolderFilter-add input {
+	flex: 1;
+}
+
+.axlcBoardFolderFilter-empty {
+	color: var(--text-muted);
+}
+
+.axlcBoardFolderFilter-warning {
+	color: var(--text-warning);
+	font-size: var(--font-ui-small);
+}

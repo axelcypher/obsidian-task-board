@@ -49,6 +49,7 @@ import { scanModeOptions, taskPropertiesNames } from "src/interfaces/Enums";
 import { migrateSettings } from "src/settings/SettingSynchronizer";
 import { dragDropTasksManagerInsatance } from "src/managers/DragDropTasksManager";
 import { eventEmitter } from "src/services/EventEmitter";
+import { renameFolderEntries } from "src/utils/algorithms/BoardFolderFilter";
 import { bugReporterManagerInsatance } from "src/managers/BugReporter";
 import { getCurrentLocalDateTimeString } from "src/utils/DateTimeCalculations";
 import { parse } from "date-fns";
@@ -111,6 +112,26 @@ export default class TaskBoard extends Plugin {
 
 	get api(): ReturnType<typeof TaskBoardApi.GetApi> {
 		return TaskBoardApi.GetApi(this.app, this.plugin);
+	}
+
+	/**
+	 * Revamp: rewrites folder entries of all boards' folder filters after a folder rename/move.
+	 */
+	async updateBoardFolderFiltersOnRename(oldPath: string, newPath: string) {
+		let changed = false;
+		for (const board of this.settings.data.boardConfigs ?? []) {
+			const filter = board.folderFilter;
+			if (!filter) continue;
+			const include = renameFolderEntries(filter.include, oldPath, newPath);
+			const exclude = renameFolderEntries(filter.exclude, oldPath, newPath);
+			if (include) filter.include = include;
+			if (exclude) filter.exclude = exclude;
+			if (include || exclude) changed = true;
+		}
+		if (changed) {
+			await this.saveSettings();
+			eventEmitter.emit("REFRESH_BOARD");
+		}
 	}
 
 	async onload() {
@@ -1076,6 +1097,10 @@ export default class TaskBoard extends Plugin {
 			this.app.vault.on("rename", (file, oldPath) => {
 				// Queue the file for processing instead of processing immediately
 				this.queueFileForRename(file, oldPath);
+				// Revamp: keep per-board folder filters in sync with renamed/moved folders
+				if (file instanceof TFolder) {
+					this.updateBoardFolderFiltersOnRename(oldPath, file.path);
+				}
 			}),
 		);
 		this.registerEvent(

@@ -126,6 +126,19 @@ export type swimlaneConfigs = {
 	minimized: string[]; // This will store the names of the minimized swimlanes.
 };
 
+/**
+ * Revamp: folder filter of a single board.
+ * - mode "inherit": no own folder filter, the board shows every indexed task (upstream behaviour).
+ * - mode "custom": `include` / `exclude` are applied on top of the global scan filters.
+ * Entries are vault-relative folder paths with a trailing "/" (recursive) or `/regex/flags`
+ * tested against the task's file path. Exclude always wins over include.
+ */
+export interface BoardFolderFilter {
+	mode: "inherit" | "custom";
+	include: string[];
+	exclude: string[];
+}
+
 export type Board = {
 	name: string;
 	description?: string;
@@ -135,6 +148,8 @@ export type Board = {
 	showColumnTags: boolean;
 	showFilteredTags: boolean;
 	boardFilter: RootFilterState;
+	/** Revamp: per-board folder filter (include/exclude). Missing = inherit global scan filters only. */
+	folderFilter?: BoardFolderFilter;
 	filterConfig?: FilterConfigSettings;
 	taskCount?: {
 		pending: number;

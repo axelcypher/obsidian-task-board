@@ -10,7 +10,7 @@ Based on upstream release `1.10.13` (commit `13884db`). Licensed under GPL-3.0 l
 
 ## What's different in this revamp
 
-- **Per-board folder filters (planned):** every board gets its own list of include and exclude folders. Boards without their own list fall back to the global scan filter. Concept: [docs/revamp/board-folder-filters.md](docs/revamp/board-folder-filters.md).
+- **Per-board folder filters (since 1.11.0):** *Configure boards → Own folder filter* gives every board its own list of include and exclude folders (with folder suggestions; entries like `/regex/flags` work too). Sub-folders are included, and an excluded folder always wins, so `homelab-docs/` without `homelab-docs/_archive/` just works. Boards without their own filter show every indexed task, as before. The board filter can only narrow down what the global scan filters index; included folders that are not indexed are flagged in the board settings. Renaming or moving a folder updates the filters. Details: [docs/revamp/board-folder-filters.md](docs/revamp/board-folder-filters.md).
 - **Plugin identity:** own plugin ID `axlc-task-board-revamped` and name *Task Board (Revamped)*. Plugin files (task cache, logs, translations) are resolved through `this.manifest.dir` instead of a hard-coded `.obsidian/plugins/task-board/` path, so the revamp can run next to (or instead of) the original.
 - **Release workflow:** streamlined build & release workflow shared with my other revamps (tag `x.y.z` → GitHub release with `main.js`, `manifest.json`, `styles.css`).
 
@@ -34,6 +34,7 @@ A new plugin ID is a new plugin for Obsidian. To keep boards and settings:
 npm ci
 npm run build   # type check + production bundle (main.js in the repo root)
 npm run dev     # watch mode
+npm test        # unit tests for the folder filter (Node 22+)
 ```
 
 ---

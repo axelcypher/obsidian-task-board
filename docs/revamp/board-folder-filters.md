@@ -1,6 +1,6 @@
 # Konzept: Ordnerfilter pro Board
 
-Stand: 2026-11-28 · Status: Entwurf, Implementierung noch nicht begonnen
+Stand: 2026-11-28 · Status: umgesetzt in 1.11.0 (Entscheidungen siehe unten)
 
 ## Ausgangslage (Upstream 1.10.13)
 
@@ -91,9 +91,19 @@ Upstream arbeitet an 2.0.0 (Beta, größerer Umbau). Dieses Revamp basiert bewus
 Upstream-Fixes werden bei Bedarf per Cherry-pick übernommen; ein Wechsel auf die 2.x-Basis ist eine eigene
 Entscheidung, wenn 2.0 stabil ist.
 
-## Offene Fragen
+## Entscheidungen (Tobias, 2026-11-28)
 
-1. Soll Ausschluss immer gewinnen (Vorschlag) oder der spezifischere Pfad?
-2. Fallback-Variante 1 (einfach) oder 2 (automatisch indexieren)?
-3. Regex-Einträge nötig oder reichen Ordnerpfade?
-4. Erste Revamp-Version: `1.11.0` mit Ordnerfiltern.
+1. Ausschluss gewinnt immer.
+2. Fallback-Variante 1 (einfach): globale Scan-Filter bleiben, Boards engen nur ein; nicht indexierte include-Ordner
+  werden in den Board-Einstellungen markiert.
+3. Ordnerpfade und `/regex/flags`-Einträge (Regex wird gegen den vollen Dateipfad geprüft). Ein Eintrag, der mit
+  `/` beginnt und endet, gilt als Regex.
+4. Erste Revamp-Version: `1.11.0`.
+
+## Umsetzung
+
+- `src/utils/algorithms/BoardFolderFilter.ts` (reine Funktionen) + `test/BoardFolderFilter.test.ts` (`npm test`).
+- Eingehängt in `TaskBoardViewContent.tsx` vor `advancedFilterer`; gilt damit für alle Ansichten des Boards.
+- `BoardConfigModal.tsx`: Schalter "Own folder filter", Listen "Include folders" / "Exclude folders".
+- `main.ts`: Ordner-Umbenennung aktualisiert die Einträge.
+- Nicht umgesetzt: Hinweis-Symbol im Board-Kopf, Assistent für bestehende `folderPath`-Bedingungen.

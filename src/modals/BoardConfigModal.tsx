@@ -15,7 +15,8 @@ import { t } from "src/utils/lang/helper";
 import { ClosePopupConfrimationModal } from "./ClosePopupConfrimationModal";
 import { MultiSuggest, getFileSuggestions, getFolderSuggestions, getTagSuggestions } from "src/services/MultiSuggest";
 import { colTypeNames, HeaderUITypeOptions, HeaderTruncationOptions, UniversalDateOptions } from "src/interfaces/Enums";
-import { Board, ColumnData, swimlaneConfigs } from "src/interfaces/BoardConfigs";
+import { Board, BoardFolderFilter, ColumnData, swimlaneConfigs } from "src/interfaces/BoardConfigs";
+import { normalizeFolderEntry, normalizeFolderList, isRegexEntry } from "src/utils/algorithms/BoardFolderFilter";
 import { columnTypeAndNameMapping, getCustomStatusOptionsForDropdown, getPriorityOptionsForDropdown } from "src/interfaces/Mapping";
 import { AddColumnModal } from "./AddColumnModal";
 import { SwimlanesConfigModal } from "./SwimlanesConfigModal";
@@ -31,6 +32,83 @@ interface ConfigModalProps {
 	onClose: () => void;
 	setIsEdited: (value: boolean) => void;
 }
+
+// Revamp: editor for one folder list (include or exclude) of a board.
+const FolderListEditor: React.FC<{
+	plugin: TaskBoard;
+	label: string;
+	description: string;
+	entries: string[];
+	onChange: (entries: string[]) => void;
+	warnings?: Record<string, string>;
+}> = ({ plugin, label, description, entries, onChange, warnings }) => {
+	const inputRef = useRef<HTMLInputElement | null>(null);
+	const [draft, setDraft] = useState("");
+	const entriesRef = useRef(entries);
+	entriesRef.current = entries;
+
+	const addEntry = (value: string) => {
+		const normalized = normalizeFolderEntry(value);
+		if (normalized === "") return;
+		onChange(normalizeFolderList([...entriesRef.current, normalized]));
+		setDraft("");
+		// MultiSuggest writes the picked value into the input after this callback; clear it afterwards.
+		window.setTimeout(() => {
+			if (inputRef.current) inputRef.current.value = "";
+		}, 0);
+	};
+
+	useEffect(() => {
+		if (!inputRef.current) return;
+		const suggest = new MultiSuggest(
+			inputRef.current,
+			new Set(getFolderSuggestions(plugin.app)),
+			(selected: string) => addEntry(selected),
+			plugin.app,
+		);
+		return () => suggest.close();
+	}, [plugin.app]);
+
+	return (
+		<div className="axlcBoardFolderFilter-list">
+			<div className="boardConfigModalSettingName">{label}</div>
+			<div className="boardConfigModalSettingDescription">{description}</div>
+			<div className="axlcBoardFolderFilter-entries">
+				{entries.length === 0 && <span className="axlcBoardFolderFilter-empty">—</span>}
+				{entries.map((entry) => (
+					<span
+						key={entry}
+						className={`taskBoard-filter-tag axlcBoardFolderFilter-entry${warnings?.[entry] ? " is-warning" : ""}`}
+						aria-label={warnings?.[entry] ?? (isRegexEntry(entry) ? "Regular expression" : entry)}
+					>
+						{entry}
+						<button
+							className="axlcBoardFolderFilter-remove"
+							aria-label="Remove"
+							onClick={() => onChange(entries.filter((e) => e !== entry))}
+						>×</button>
+					</span>
+				))}
+			</div>
+			<div className="axlcBoardFolderFilter-add">
+				<input
+					ref={inputRef}
+					type="text"
+					placeholder="folder/sub-folder/ or /regex/"
+					value={draft}
+					onChange={(e) => setDraft(e.target.value)}
+					onKeyDown={(e) => {
+						if (e.key === "Enter") {
+							e.preventDefault();
+							addEntry((e.target as HTMLInputElement).value);
+						}
+					}}
+				/>
+				<button onClick={() => addEntry(inputRef.current?.value ?? draft)}>Add</button>
+			</div>
+		</div>
+	);
+};
 
 const ConfigModalContent: React.FC<ConfigModalProps> = ({
 	plugin,
@@ -432,6 +510,39 @@ const ConfigModalContent: React.FC<ConfigModalProps> = ({
 		setIsEdited(true);
 	};
 
+	// Revamp: per-board folder filter
+	const getFolderFilter = (board: Board): BoardFolderFilter => ({
+		mode: board.folderFilter?.mode ?? "inherit",
+		include: board.folderFilter?.include ?? [],
+		exclude: board.folderFilter?.exclude ?? [],
+	});
+	const handleFolderFilterChange = (boardIndex: number, patch: Partial<BoardFolderFilter>) => {
+		const updatedBoards = [...localBoards];
+		const board = updatedBoards[boardIndex];
+		if (!board) return;
+		board.folderFilter = { ...getFolderFilter(board), ...patch };
+		setLocalBoards(updatedBoards);
+		setIsEdited(true);
+	};
+	/** Include entries that the global folder scan filter keeps out of the index. */
+	const getNotIndexedWarnings = (include: string[]): Record<string, string> => {
+		const folders = plugin.settings.data.globalSettings.scanFilters?.folders;
+		const warnings: Record<string, string> = {};
+		if (!folders || (folders.polarity !== 1 && folders.polarity !== 2)) return warnings;
+		const globalValues = normalizeFolderList(folders.values).filter((v) => !isRegexEntry(v));
+		include.forEach((entry) => {
+			if (isRegexEntry(entry)) return;
+			const covered = globalValues.some((g) => entry.startsWith(g));
+			const overlaps = covered || globalValues.some((g) => g.startsWith(entry));
+			if (folders.polarity === 1 && !overlaps) {
+				warnings[entry] = "Not indexed: outside the global folder scan filter ('Only scan this').";
+			} else if (folders.polarity === 2 && covered) {
+				warnings[entry] = "Not indexed: excluded by the global folder scan filter ('Don't scan this').";
+			}
+		});
+		return warnings;
+	};
+
 	// Function to delete a column from the selected board
 	const handleDeleteColumnFromBoard = (boardIndex: number, columnIndex: number) => {
 		const app = plugin.app;
@@ -577,6 +688,49 @@ const ConfigModalContent: React.FC<ConfigModalProps> = ({
 							onClick={handleSwimlanesConfigureBtnClick}
 						>{t("configure")}</button>
 					</div>
+
+					{/* Revamp: per-board folder filter */}
+					<div className="boardConfigModalMainContent-Active-Body-InputItems">
+						<div className="boardConfigModalMainContent-Active-Body-boardNameTag">
+							<div className="boardConfigModalSettingName">Own folder filter</div>
+							<div className="boardConfigModalSettingDescription">Show only tasks from selected folders on this board. Excluded folders always win over included ones. When off, the board shows every task the global scan filters index.</div>
+						</div>
+						<input
+							type="checkbox"
+							checked={getFolderFilter(board).mode === "custom"}
+							onChange={(e) => handleFolderFilterChange(boardIndex, { mode: e.target.checked ? "custom" : "inherit" })}
+						/>
+					</div>
+					{getFolderFilter(board).mode === "custom" && (() => {
+						const folderFilter = getFolderFilter(board);
+						const warnings = getNotIndexedWarnings(folderFilter.include);
+						return (
+							<div className="axlcBoardFolderFilter">
+								<FolderListEditor
+									key={`include-${boardIndex}`}
+									plugin={plugin}
+									label="Include folders"
+									description="Empty = all indexed folders. Sub-folders are included."
+									entries={folderFilter.include}
+									warnings={warnings}
+									onChange={(include) => handleFolderFilterChange(boardIndex, { include })}
+								/>
+								<FolderListEditor
+									key={`exclude-${boardIndex}`}
+									plugin={plugin}
+									label="Exclude folders"
+									description="Tasks in these folders (and their sub-folders) never appear on this board."
+									entries={folderFilter.exclude}
+									onChange={(exclude) => handleFolderFilterChange(boardIndex, { exclude })}
+								/>
+								{Object.keys(warnings).length > 0 && (
+									<div className="axlcBoardFolderFilter-warning">
+										Some included folders are not indexed by the global scan filters, so their tasks can't appear here. Widen the global folder filter in the plugin settings.
+									</div>
+								)}
+							</div>
+						);
+					})()}
 
 					<hr className="boardConfigModalHr-100" />
 

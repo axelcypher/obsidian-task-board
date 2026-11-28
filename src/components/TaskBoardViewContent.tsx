@@ -17,6 +17,7 @@ import MapView from "./MapView/MapView";
 import { VIEW_TYPE_TASKBOARD } from "src/interfaces/Constants";
 import { ViewTaskFilterPopover } from "./BoardFilters/ViewTaskFilterPopover";
 import { advancedFilterer } from "src/utils/algorithms/BoardFilterer";
+import { filterTasksByBoardFolders, hasActiveFolderFilter } from "src/utils/algorithms/BoardFolderFilter";
 import { ViewTaskFilterModal } from 'src/components/BoardFilters';
 import { taskPropertiesNames, viewTypeNames } from "src/interfaces/Enums";
 import { ScanVaultIcon, funnelIcon } from "src/interfaces/Icons";
@@ -115,11 +116,16 @@ const TaskBoardViewContent: React.FC<{ app: App; plugin: TaskBoard; boardConfigs
 			const currentBoard = boards[activeBoardIndex];
 			const boardFilter = currentBoard.boardFilter;
 
+			// Revamp: apply the board's folder filter (include/exclude) before the advanced board filter
+			const folderFilter = currentBoard.folderFilter;
+			const folderPending = filterTasksByBoardFolders(allTasks.Pending, folderFilter);
+			const folderCompleted = filterTasksByBoardFolders(allTasks.Completed, folderFilter);
+
 			// Apply board filters to tasks
 			const boardFilteredTasks = {
 				...allTasks,
-				Pending: advancedFilterer(allTasks.Pending, boardFilter),
-				Completed: advancedFilterer(allTasks.Completed, boardFilter),
+				Pending: advancedFilterer(folderPending, boardFilter),
+				Completed: advancedFilterer(folderCompleted, boardFilter),
 			};
 
 			// Update task count in settings

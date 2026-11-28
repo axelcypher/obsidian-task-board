@@ -1,7 +1,7 @@
 {
 	"id": "axlc-task-board-revamped",
 	"name": "Task Board (Revamped)",
-	"version": "1.10.13",
+	"version": "1.11.0",
 	"minAppVersion": "1.4.13",
 	"description": "Manage all your tasks throughout your vault from a single board, with per-board folder filters (include and exclude). Private revamp of Task Board by Atmanand Gauns.",
 	"author": "axelcypher",
