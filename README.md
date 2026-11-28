@@ -1,20 +1,44 @@
-<p align="center">
-	<h1 align="center"><b>Task Board</b></h1>
-	<h3 align="center"><b>"Document your progress while completing your tasks"</b></h3>
-</p>
-<br/>
-<p align="center">
-    <a href="https://github.com/tu2-atmanand/Task-Board/stargazers"><img src="https://img.shields.io/github/stars/tu2-atmanand/Task-Board?colorA=363a4f&colorB=e0ac00&style=for-the-badge" alt="GitHub star count"></a>
-    <a href="https://github.com/tu2-atmanand/Task-Board/issues"><img src="https://img.shields.io/github/issues/tu2-atmanand/Task-Board?colorA=363a4f&colorB=e93147&style=for-the-badge" alt="Open issues on GitHub"></a>
-    <a href="https://github.com/tu2-atmanand/Task-Board/contributors"><img src="https://img.shields.io/github/contributors/tu2-atmanand/Task-Board?colorA=363a4f&colorB=08b94e&style=for-the-badge" alt="List of contributors"></a>
-    <br/>
-	<a href="https://obsidian.md/plugins?id=task-board"><img src="https://img.shields.io/endpoint?url=https://scambier.xyz/obsidian-endpoints/task-board.json&style=for-the-badge&colorA=363a4f&colorB=d53984"/></a>
-<!-- 	<a href=""><img src="https://img.shields.io/badge/dynamic/json?logo=obsidian&color=%23483699&label=downloads&query=%24%5B%22Task-Board%22%5D.downloads&url=https%3A%2F%2Fraw.githubusercontent.com%2Fobsidianmd%2Fobsidian-releases%2Fmaster%2Fcommunity-plugin-stats.json"></a> -->
-	<a href="[https://img.shields.io/github/v/release/tu2-atmanand/Task-Board?style=flat-square](https://img.shields.io/github/v/release/tu2-atmanand/Task-Board)"><img alt="GitHub Release" src="https://img.shields.io/github/v/release/tu2-atmanand/Task-Board?style=for-the-badge" alt="">
-    <a href="./LICENSE"><img src="https://img.shields.io/static/v1.svg?style=for-the-badge&label=License&message=GPL-3.0&colorA=363a4f&colorB=b7bdf8" alt="GPL-3.0 license"/></a>
-</a>
-</p>
-<br/>
+# Task Board (Revamped)
+
+> **Private revamp.** This is a personal rewrite of [Task Board](https://github.com/tu2-atmanand/Task-Board) by
+> [Atmanand Gauns](https://github.com/tu2-atmanand), maintained by [axelcypher](https://github.com/axelcypher)
+> for my own use. It is not published in the Obsidian community plugin directory.
+> All credit for the original plugin goes to its author. Please report issues with this
+> version here, not upstream.
+
+Based on upstream release `1.10.13` (commit `13884db`). Licensed under GPL-3.0 like the original.
+
+## What's different in this revamp
+
+- **Per-board folder filters (planned):** every board gets its own list of include and exclude folders. Boards without their own list fall back to the global scan filter. Concept: [docs/revamp/board-folder-filters.md](docs/revamp/board-folder-filters.md).
+- **Plugin identity:** own plugin ID `axlc-task-board-revamped` and name *Task Board (Revamped)*. Plugin files (task cache, logs, translations) are resolved through `this.manifest.dir` instead of a hard-coded `.obsidian/plugins/task-board/` path, so the revamp can run next to (or instead of) the original.
+- **Release workflow:** streamlined build & release workflow shared with my other revamps (tag `x.y.z` → GitHub release with `main.js`, `manifest.json`, `styles.css`).
+
+## Installation
+
+- **Revamp Manager:** install `axlc-revamp-manager` and let it pick up this repo (topic `axlc-obsidian-revamp`).
+- **BRAT:** add `axelcypher/obsidian-task-board`.
+- **Manual:** copy `main.js`, `manifest.json` and `styles.css` from the latest release to `.obsidian/plugins/axlc-task-board-revamped/`.
+
+### Switching from the original plugin
+
+A new plugin ID is a new plugin for Obsidian. To keep boards and settings:
+
+1. Disable *Task Board* (`task-board`).
+2. Copy `data.json` (and `tasks.json`, if you keep the default cache location) from `.obsidian/plugins/task-board/` to `.obsidian/plugins/axlc-task-board-revamped/`.
+3. Enable *Task Board (Revamped)*, then remove the original.
+
+## Development
+
+```bash
+npm ci
+npm run build   # type check + production bundle (main.js in the repo root)
+npm run dev     # watch mode
+```
+
+---
+
+*The documentation below is the original upstream README.*
 
 <p align="center">An <a href="https://obsidian.md/">Obsidian</a> plugin to view and manage all your tasks, throughout the vault on a centralized board using various kinds of views. Use boards to manage small to large projects.</p>
 

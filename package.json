@@ -1,7 +1,7 @@
 {
-	"name": "task-board",
+	"name": "axlc-task-board-revamped",
 	"version": "1.10.13",
-	"description": "An Obsidian plugin to manage small to large projects using tasks from the whole vault on a centralized board using various kinds of views like Kanban, map, list, etc.",
+	"description": "Manage all your tasks throughout your vault from a single board, with per-board folder filters (include and exclude). Private revamp of Task Board by Atmanand Gauns.",
 	"main": "main.js",
 	"type": "module",
 	"scripts": {
@@ -12,7 +12,8 @@
 		"version": "node version-bump.mjs && git add manifest.json versions.json"
 	},
 	"keywords": [],
-	"author": "Atmanand Gauns",
+	"author": "axelcypher",
+	"repository": "https://github.com/axelcypher/obsidian-task-board",
 	"license": "GPL-3.0",
 	"devDependencies": {
 		"@codemirror/language": "https://github.com/lishid/cm-language",

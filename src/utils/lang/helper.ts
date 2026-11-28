@@ -38,7 +38,7 @@ export const loadTranslationsOnStartup = async (plugin: TaskBoard) => {
 	// If language is not English, load the translation file from disk
 	if (lang !== "en" && lang in langCodes) {
 		try {
-			const pluginFolder = `${plugin.app.vault.configDir}/plugins/task-board/`;
+			const pluginFolder = `${plugin.manifest.dir}/`;
 			const filePath = normalizePath(
 				`${pluginFolder}/locales/${lang}.json`,
 			);
@@ -99,7 +99,7 @@ export async function downloadAndApplyLanguageFile(
 		return false;
 	}
 
-	const pluginFolder = `${plugin.app.vault.configDir}/plugins/task-board/`;
+	const pluginFolder = `${plugin.manifest.dir}/`;
 	const localesFolder = normalizePath(`${pluginFolder}/locales`);
 	const filePath = normalizePath(`${localesFolder}/${lang}.json`);
 	const tempPath = normalizePath(`${localesFolder}/${lang}.json.tmp`);

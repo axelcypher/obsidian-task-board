@@ -558,6 +558,7 @@ export class SettingsManager {
 							this.app,
 							tasksCacheFilePath,
 							newPath,
+							`${this.plugin.manifest.dir}/tasks.json`,
 						);
 						if (result) {
 							this.globalSettings.tasksCacheFilePath = newPath;
@@ -571,7 +572,7 @@ export class SettingsManager {
 							new Notice(
 								"Task Board : Failed to change the path. Check logs for more info.",
 							);
-							this.globalSettings.tasksCacheFilePath = `${this.app.vault.configDir}/plugins/task-board/tasks.json`;
+							this.globalSettings.tasksCacheFilePath = `${this.plugin.manifest.dir}/tasks.json`;
 							this.saveSettings();
 
 							renderTasksCachePathSetting();
@@ -580,12 +581,13 @@ export class SettingsManager {
 				)
 				.addButton((button) =>
 					button.setButtonText(t("reset")).onClick(async () => {
-						newPath = `${this.app.vault.configDir}/plugins/task-board/tasks.json`;
+						newPath = `${this.plugin.manifest.dir}/tasks.json`;
 
 						const result = await moveTasksCacheFileToNewPath(
 							this.app,
 							tasksCacheFilePath,
 							newPath,
+							`${this.plugin.manifest.dir}/tasks.json`,
 						);
 
 						if (result) {
@@ -600,7 +602,7 @@ export class SettingsManager {
 							new Notice(
 								"Task Board : Failed to change the path. Check logs for more info.",
 							);
-							this.globalSettings.tasksCacheFilePath = `${this.app.vault.configDir}/plugins/task-board/tasks.json`;
+							this.globalSettings.tasksCacheFilePath = `${this.plugin.manifest.dir}/tasks.json`;
 							this.saveSettings();
 
 							renderTasksCachePathSetting();

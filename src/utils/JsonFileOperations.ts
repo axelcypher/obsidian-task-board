@@ -104,7 +104,7 @@ export const loadJsonCacheDataFromDisk = async (
 	plugin: TaskBoard,
 ): Promise<jsonCacheData> => {
 	try {
-		let path = `${plugin.app.vault.configDir}/plugins/task-board/tasks.json`;
+		let path = `${plugin.manifest.dir}/tasks.json`;
 		if (plugin.settings.data.globalSettings.tasksCacheFilePath !== "") {
 			path = plugin.settings.data.globalSettings.tasksCacheFilePath;
 		}
@@ -201,7 +201,7 @@ export const writeJsonCacheDataToDisk = async (
 	tasksData: jsonCacheData,
 ): Promise<boolean> => {
 	try {
-		let path = `${plugin.app.vault.configDir}/plugins/task-board/tasks.json`;
+		let path = `${plugin.manifest.dir}/tasks.json`;
 		if (plugin.settings.data.globalSettings.tasksCacheFilePath !== "") {
 			path = plugin.settings.data.globalSettings.tasksCacheFilePath;
 		}
@@ -250,6 +250,7 @@ export const moveTasksCacheFileToNewPath = (
 	app: App,
 	oldPath: string,
 	newPath: string,
+	defaultPath: string,
 ) => {
 	return new Promise<boolean>(async (resolve, reject) => {
 		if (
@@ -271,9 +272,9 @@ export const moveTasksCacheFileToNewPath = (
 		}
 
 		if (newPath === "")
-			newPath = `${app.vault.configDir}/plugins/task-board/tasks.json`;
+			newPath = defaultPath;
 		if (oldPath === "")
-			oldPath = `${app.vault.configDir}/plugins/task-board/tasks.json`;
+			oldPath = defaultPath;
 		app.vault.adapter
 			.rename(oldPath, newPath)
 			// .then(() => {
