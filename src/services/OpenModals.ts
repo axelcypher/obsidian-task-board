@@ -191,29 +191,28 @@ export const openAddNewTaskNoteModal = (app: App, plugin: TaskBoard) => {
 								});
 							});
 					} else {
-						const newName = getCurrentLocalDateTimeString();
+						// Without colons, Windows does not allow them in file names
+						const newName = getCurrentLocalDateTimeString(
+							"yyyy-MM-dd HH-mm-ss",
+						);
 						const parts = newTask.filePath.split("/");
 						const dirPath = parts.slice(0, -1).join("/").trim();
 						const newPath = normalizePath(
 							`${dirPath}/${newName}.md`,
 						);
 						new Notice(
-							t("file-note-already-exists") +
-								t(
-									"creating a new file with the current timestamp as note name :",
-								) +
-								` ${newName}.md`,
+							`${t("file-note-already-exists")} ${newName}.md`,
 							10000,
 						);
-						await plugin.app.vault.create(newPath, "").then(() => {
-							// This is required to rescan the updated file and refresh the board.
-							plugin.realTimeScanner.onFileModified(
-								`Copy-${newTask.filePath}`,
-							);
-							sleep(1000).then(() => {
-								plugin.realTimeScanner.processAllUpdatedFiles();
+						await plugin.app.vault
+							.create(newPath, noteContent)
+							.then(() => {
+								// This is required to rescan the updated file and refresh the board.
+								plugin.realTimeScanner.onFileModified(newPath);
+								sleep(1000).then(() => {
+									plugin.realTimeScanner.processAllUpdatedFiles();
+								});
 							});
-						});
 					}
 				} catch (error) {
 					bugReporterManagerInsatance.addToLogs(

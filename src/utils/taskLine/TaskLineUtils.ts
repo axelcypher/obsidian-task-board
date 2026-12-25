@@ -567,16 +567,18 @@ export const archiveTask = async (
 				archivedFilePath,
 				true
 			);
+			if (archivedFileContent == null) return;
 
 			// Add the task to the top of the archived file content
 			const newArchivedContent = `> Archived at ${new Date().toLocaleString()}\n${oldTaskContent}\n\n${archivedFileContent}`;
 
 			// Write the updated content back to the archived file
-			await writeDataToVaultFile(
+			const archived = await writeDataToVaultFile(
 				plugin,
 				archivedFilePath,
 				newArchivedContent,
 			);
+			if (!archived) return;
 
 			// Now delete the task from its original file
 			await deleteTaskFromFile(plugin, task).then(() => {
@@ -678,8 +680,7 @@ export const replaceOldTaskWithNewTask = async (
 
 		const lines = fileContent.split("\n");
 
-		const { startLine, startCharIndex, endLine, endCharIndex } =
-			oldTask.taskLocation;
+		const { startLine, endLine } = oldTask.taskLocation;
 
 		// Step 2: Check that the starting line is a task checkbox line
 		const startLineText = lines[startLine - 1];
@@ -711,18 +712,15 @@ export const replaceOldTaskWithNewTask = async (
 			return false;
 		}
 
-		// Step 3: Extract the old task content from file using char indexes
-		const linesBefore = lines.slice(0, startLine - 1);
-		const taskLines = lines.slice(startLine - 1, endLine);
-
-		// Adjust the first and last lines by slicing at char indexes
-		taskLines[0] = taskLines[0].slice(startCharIndex);
-		taskLines[taskLines.length - 1] = taskLines[taskLines.length - 1].slice(
-			0,
-			endCharIndex,
-		);
-
-		const oldTaskContentFromFile = taskLines.join("\n");
+		// Step 3: Extract the old task content from file. Always whole lines: their length may have changed since the last scan.
+		const before = lines.slice(0, startLine - 1).join("\n");
+		const oldTaskContentFromFile = lines
+			.slice(startLine - 1, endLine)
+			.join("\n");
+		const after = lines
+			.slice(endLine)
+			.map((line) => `\n${line}`)
+			.join("");
 
 		const joinFinalNoteContent = (
 			before: string,
@@ -749,11 +747,6 @@ export const replaceOldTaskWithNewTask = async (
 		// Step 4: Match with oldTaskContent
 		if (oldTaskContentFromFile === oldTaskContent) {
 			// Safe to replace directly
-			const before = linesBefore.join("\n");
-			const after = lines
-				.slice(endLine - 1)
-				.join("\n")
-				.slice(endCharIndex);
 			const newContent = joinFinalNoteContent(
 				before,
 				newTaskContent,
@@ -767,11 +760,6 @@ export const replaceOldTaskWithNewTask = async (
 			)
 		) {
 			// If the content is only spaces, we can safely replace it
-			const before = linesBefore.join("\n");
-			const after = lines
-				.slice(endLine - 1)
-				.join("\n")
-				.slice(endCharIndex);
 			const newContent = joinFinalNoteContent(
 				before,
 				newTaskContent,
@@ -789,21 +777,12 @@ export const replaceOldTaskWithNewTask = async (
 					oldTaskContentFromFile,
 					async (userChoice) => {
 						if (userChoice === "old") {
-							const before = linesBefore.join("\n");
-							const after = lines
-								.slice(endLine - 1)
-								.join("\n")
-								.slice(endCharIndex);
-							const newContent = joinFinalNoteContent(
-								before,
-								newTaskContent,
-								after,
-							);
-							// Replace the old task block with the updated content
-							await writeDataToVaultFile(
+							// The note may have changed while the question was open. So read it again and replace only what the user has seen.
+							await replaceOldTaskWithNewTask(
 								plugin,
-								filePath,
-								newContent,
+								oldTask,
+								oldTaskContentFromFile,
+								newTaskContent,
 							);
 						}
 						// If user chooses "new", do nothing
@@ -811,11 +790,6 @@ export const replaceOldTaskWithNewTask = async (
 				);
 			} else {
 				// If safeguard feature has been disabled by the user. We will by-pass this check and instead of asking the user will directly go-ahead and replace the old content with the new content user has edited.
-				const before = linesBefore.join("\n");
-				const after = lines
-					.slice(endLine - 1)
-					.join("\n")
-					.slice(endCharIndex);
 				const newContent = joinFinalNoteContent(
 					before,
 					newTaskContent,

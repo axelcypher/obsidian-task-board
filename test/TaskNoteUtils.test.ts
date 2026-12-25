@@ -81,12 +81,21 @@ test("reopening a task note removes the completion date", async () => {
 	}
 });
 
-test("dependencies of a task note survive other changes", { todo: "BUG TB-6: depends-on is written but never read, the next change of any property deletes it" }, async () => {
+test("dependencies of a task note survive other changes", async () => {
 	const t = await start(`${PROPERTIES}depends-on: ["7", "8"]\n`);
 	events.updateTaskItemPriority(t.plugin, note(t), note(t), 1);
 	await settle();
 	assert.deepEqual(frontmatter(t)["depends-on"], ["7", "8"]);
 	assert.deepEqual(note(t).dependsOn, ["7", "8"]);
+});
+
+test("a single dependency entered by hand survives as well", async () => {
+	for (const value of ["7", '"7"', "[7]"]) {
+		const t = await start(`${PROPERTIES}depends-on: ${value}\n`);
+		events.updateTaskItemPriority(t.plugin, note(t), note(t), 1);
+		await settle();
+		assert.deepEqual(frontmatter(t)["depends-on"], ["7"]);
+	}
 });
 
 test("the completion date is the day the task was done", { todo: "BUG TB-18: every later change of a done note sets it to the current day" }, async () => {
@@ -144,7 +153,7 @@ test("of two identical sub-items the ticked one changes", { todo: "BUG TB-11: th
 	}
 });
 
-test("a change without a difference leaves the note alone", { todo: "BUG TB-5: every line of the note is replaced by an empty one" }, async () => {
+test("a change without a difference leaves the note alone", async () => {
 	const t = await start();
 	const before = t.text(PATH);
 	await handleTaskNoteBodyChange(t.plugin, note(t), { ...note(t) });
@@ -198,9 +207,11 @@ test("archived task notes never replace each other and leave the board", async (
 	assert.deepEqual(t.tasks(), []);
 });
 
-test("only the exact tag makes a task note", { todo: "BUG TB-7: every tag containing the name counts, deleting such a task puts the whole note into the trash" }, async () => {
+test("only the exact tag makes a task note", async () => {
 	const { isTaskNotePresentInTags } = src.taskNote;
 	assert.equal(isTaskNotePresentInTags("taskNote", ["#home", "#TaskNote"]), true);
+	assert.equal(isTaskNotePresentInTags("#taskNote", ["taskNote"]), true);
+	assert.equal(isTaskNotePresentInTags("", ["#home", ""]), false);
 	const t = await startPlugin({ "a.md": "important\n- [ ] Tidy up #taskNotes\n" });
 	const task = t.task("Tidy up");
 	src.taskEvents.handleDeleteTask(t.plugin, task, isTaskNotePresentInTags(t.settings.taskNoteIdentifierTag, task.tags));

@@ -203,7 +203,7 @@ export async function startPlugin(
 export function clickNotice(label: string) {
 	const button = Notice.shown
 		.flatMap((notice) => (notice.message instanceof Element ? notice.message.all() : []))
-		.find((el) => el.onclick && el.text === label);
+		.findLast((el) => el.onclick && el.text === label);
 	if (!button) throw new Error(`no notice with a button "${label}"`);
 	button.onclick!();
 }

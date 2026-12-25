@@ -106,7 +106,7 @@ test("a task note is read from its frontmatter, its open and completed sub-tasks
 	assert.deepEqual(paths(t.plugin.vaultScanner.tasksCache.Completed), ["Done.md"]);
 });
 
-test("a note with a similar tag is no task note", { todo: "BUG TB-7: every tag containing the name counts, the tasks inside the note are missing on the board" }, async () => {
+test("a note with a similar tag is no task note", async () => {
 	const t = await startPlugin({ "a.md": "---\ntags: [taskNotes]\n---\n- [ ] A\n" });
 	assert.deepEqual(titles(t), ["- [ ] A"]);
 });
