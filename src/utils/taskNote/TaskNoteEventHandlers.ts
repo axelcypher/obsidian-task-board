@@ -214,6 +214,7 @@ export const handleTaskNoteBodyChange = async (
 				const newLine = index !== -1 ? newBodyLines[index] : "";
 				return line.trim() === oldLine.trim() ? newLine : line;
 			}
+			return line;
 		});
 
 		await writeDataToVaultFile(

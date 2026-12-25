@@ -202,7 +202,7 @@ test("an edited task is only overwritten after asking", async () => {
 	assert.equal(t.text("a.md"), "intro\n- [x] Buy milk\n- [ ] Other\n");
 });
 
-test("what is written while the conflict question is open survives the answer", { todo: "BUG TB-4: the whole note is written back as it was when the question came up" }, async () => {
+test("what is written while the conflict question is open survives the answer", async () => {
 	const t = await conflict();
 	await other(t, "intro\n- [ ] Buy oats\n- [ ] Other\n\nWritten while the notice was open\n");
 	clickNotice("Show conflicts");
@@ -211,7 +211,29 @@ test("what is written while the conflict question is open survives the answer", 
 	assert.equal(t.text("a.md"), "intro\n- [x] Buy milk\n- [ ] Other\n\nWritten while the notice was open\n");
 });
 
-test("text appended to the task since the last scan is not torn off", { todo: "BUG TB-3: the task is cut at its old length, the rest becomes a line of its own" }, async () => {
+test("a task changed again while the conflict question is open is asked about again", async () => {
+	const t = await conflict();
+	await other(t, "intro\n- [ ] Buy rice\n- [ ] Other\n");
+	for (const expected of ["intro\n- [ ] Buy rice\n- [ ] Other\n", "intro\n- [x] Buy milk\n- [ ] Other\n"]) {
+		clickNotice("Show conflicts");
+		lastModal().onSelect("old");
+		await settle();
+		assert.equal(t.text("a.md"), expected);
+	}
+});
+
+test("a task that has moved while the conflict question is open is not overwritten", async () => {
+	const t = await conflict();
+	const note = "intro\nplain text\n- [ ] Buy oats\n- [ ] Other\n";
+	await other(t, note);
+	clickNotice("Show conflicts");
+	lastModal().onSelect("old");
+	await settle();
+	assert.equal(t.text("a.md"), note);
+	assert.match(t.errors[0], /^62: /);
+});
+
+test("text appended to the task since the last scan is not torn off", async () => {
 	for (const act of [handleCheckboxChange, deleteTaskFromFile]) {
 		const t = await startPlugin({ "a.md": "intro\n- [ ] Buy milk\n- [ ] Other\n" });
 		const task = t.task("Buy milk");
@@ -231,7 +253,7 @@ test("text appended to the task since the last scan is not torn off", { todo: "B
 	}
 });
 
-test("a task shortened since the last scan does not damage the next line", { todo: "BUG TB-3: characters of the next line are cut off" }, async () => {
+test("a task shortened since the last scan does not damage the next line", async () => {
 	const t = await startPlugin({ "a.md": "intro\n- [ ] Buy milk  \n- [ ] Other\n" });
 	const task = t.task("Buy milk");
 	await other(t, "intro\n- [ ] Buy milk\n- [ ] Other\n"); // only the trailing blanks are gone
@@ -318,7 +340,7 @@ test("a missing archive file is created together with its folders", async () => 
 	assert.match(t.text("Meta/Alte Aufgaben/Archiv.md")!, /^> Archived at .+\n- \[ \] Done\n/);
 });
 
-test("a task is only removed once it is in the archive", { todo: "BUG TB-1: the task is deleted although the archive file could not be written" }, async () => {
+test("a task is only removed once it is in the archive", async () => {
 	const t = await startPlugin({ "a.md": "intro\n- [ ] Done\n", "Archive.md": "old\n" }, archiveTo("Archive.md"));
 	const task = t.task("Done");
 	t.vault.failOn = (op, path) => op === "modify" && path === "Archive.md";
@@ -328,7 +350,7 @@ test("a task is only removed once it is in the archive", { todo: "BUG TB-1: the 
 	assert.equal(t.text("a.md"), "intro\n- [ ] Done\n");
 });
 
-test("an archive file that cannot be read keeps its content", { todo: "BUG TB-2: the archive is overwritten with the new entry and the word null" }, async () => {
+test("an archive file that cannot be read keeps its content", async () => {
 	const t = await startPlugin({ "a.md": "intro\n- [ ] Done\n", "Archive.md": "> Archived earlier\n- [x] Old\n" }, archiveTo("Archive.md"));
 	const task = t.task("Done");
 	t.vault.failOn = (op, path) => op === "read" && path === "Archive.md";

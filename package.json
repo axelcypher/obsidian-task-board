@@ -1,6 +1,6 @@
 {
 	"name": "axlc-task-board-revamped",
-	"version": "1.11.0",
+	"version": "1.11.1",
 	"description": "Manage all your tasks throughout your vault from a single board, with per-board folder filters (include and exclude). Private revamp of Task Board by Atmanand Gauns.",
 	"main": "main.js",
 	"type": "module",

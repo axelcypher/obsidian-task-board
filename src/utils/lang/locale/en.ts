@@ -246,6 +246,7 @@ const en: Lang = {
 	"safe-guard": "Safe guard",
 	"content-mismatch-notice-message": "Content mismatch detected. Please resolve the conflicts.",
 	"show-conflicts": "Show conflicts",
+	"file-note-already-exists": "A note with this name already exists. Your task note has been given the current time as its name:",
 	"customize-card-sections": "Customize card sections",
 	"customize-card-sections-info": "Select which sections you want to see in the task item card.",
 	"show-description-only": "Show description only",

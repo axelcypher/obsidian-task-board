@@ -37,13 +37,14 @@ test("a new task note is stored in its folder and appears on the board", async (
 	assert.equal(t.task("Plan").filePath, "Notizen/Neu/Plan.md");
 });
 
-test("a new task note with a name already taken loses neither note", { todo: "BUG TB-8: an empty file is created, the entered text is gone" }, async () => {
+test("a new task note with a name already taken loses neither note", async () => {
 	const t = await startPlugin({ "Notizen/Neu/Plan.md": "existing note\n" });
 	openAddNewTaskNoteModal(t.app, t.plugin);
 	await lastModal().saveTask(newNote, "", NOTE);
 	await settle();
 	assert.equal(t.text("Notizen/Neu/Plan.md"), "existing note\n");
-	assert.ok([...t.vault.data.values()].includes(NOTE), "the entered text is in no file");
+	assert.equal(t.text("Notizen/Neu/2026-12-24 10-15-30.md"), NOTE);
+	assert.equal(t.task("Plan").filePath, "Notizen/Neu/2026-12-24 10-15-30.md");
 });
 
 test("the edit dialog of a task note stores the edited text", async () => {

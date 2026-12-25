@@ -52,18 +52,19 @@ export function isTaskNotePresentInTags(
 	taskNoteIdentifierTag: string,
 	tags: string[],
 ): boolean {
-	return tags
-		? tags.some((tag) =>
-				tag.toLowerCase().includes(taskNoteIdentifierTag.toLowerCase()),
-			)
+	const bareName = (tag: string) => tag.replace("#", "").toLowerCase();
+	const identifier = bareName(taskNoteIdentifierTag);
+
+	return identifier && tags
+		? tags.some((tag) => bareName(tag) === identifier)
 		: false;
 }
 
 export function validateFrontmatterValue(
 	frontmatter: Partial<customFrontmatterCache>,
 	customKey: string,
-	valueType: "string" | "number" | "array",
-): string | number | string[] | undefined {
+	valueType: "string" | "number",
+): string | number | undefined {
 	const value = frontmatter[customKey];
 
 	if (value && typeof value === valueType) {
@@ -89,7 +90,7 @@ export function extractTaskNoteProperties(
 		settings.data.globalSettings.frontmatterFormatting;
 	let taskItemData: Partial<taskItem> = {};
 
-	let value: string | string[] | number | undefined = "";
+	let value: string | number | undefined = "";
 	// Extract id
 	value = validateFrontmatterValue(
 		frontmatter,
@@ -204,15 +205,15 @@ export function extractTaskNoteProperties(
 		taskItemData["status"] = getStatusSymbolFromStatusName(value, settings);
 	}
 
-	// Extract dependsOn
-	value = validateFrontmatterValue(
-		frontmatter,
-		getCustomFrontmatterKey("dependsOn", frontmatterFormatting),
-		"string",
-	);
-	if (Array.isArray(value)) {
-		taskItemData["dependsOn"] = value;
-	}
+	// Extract dependsOn: a list, or a single ID entered as text or number
+	taskItemData["dependsOn"] = [
+		frontmatter[
+			getCustomFrontmatterKey("dependsOn", frontmatterFormatting)
+		],
+	]
+		.flat()
+		.filter(Boolean)
+		.map(String);
 
 	// Extract reminder
 	value = validateFrontmatterValue(

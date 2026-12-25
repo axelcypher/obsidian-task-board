@@ -56,13 +56,13 @@ export const readDataOfVaultFile = async (
  * @param plugin - TaskBoard plugin instance
  * @param filePath - Path of the file to write to
  * @param newContent - New content to write to the file
- * @returns Promise<void>
+ * @returns Promise<boolean> - Whether the content has been written
  */
 export const writeDataToVaultFile = async (
 	plugin: TaskBoard,
 	filePath: string,
 	newContent: string,
-): Promise<void> => {
+): Promise<boolean> => {
 	try {
 		const file = plugin.app.vault.getAbstractFileByPath(filePath);
 		if (file && file instanceof TFile) {
@@ -77,7 +77,7 @@ export const writeDataToVaultFile = async (
 			);
 			throw `File not found at path: ${filePath}`;
 		}
-		return;
+		return true;
 	} catch (error) {
 		bugReporterManagerInsatance.showNotice(
 			77,
@@ -85,7 +85,7 @@ export const writeDataToVaultFile = async (
 			String(error),
 			"MarkdownFileOperations.ts/writeDataToVaultFile",
 		);
-		// throw error;
+		return false;
 	}
 };
 
