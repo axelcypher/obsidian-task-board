@@ -81,7 +81,7 @@ export class TaskRegularExpressions {
 
 	// The allowed characters in a comma-separated sequence of task ids:
 	public static readonly taskIdSequenceRegex = new RegExp(
-		this.taskIdRegex.source + "( *, *" + this.taskIdRegex.source + " *)*",
+		this.taskIdRegex.source + "( *, *" + this.taskIdRegex.source + ")*",
 	);
 }
 
@@ -149,6 +149,15 @@ function dateFieldRegex(symbols: string, filter: string) {
 	return filter ? new RegExp(source, filter) : new RegExp(source);
 }
 
+function durationFieldRegex(symbols: string, filter: string) {
+	// A time range contains blanks and may stand in brackets: `⏰ 09:00 - 10:00` or `⏰[09:00 - 10:00]`
+	return new RegExp(
+		symbols +
+			"\uFE0F? ?\\[?(\\d{2}:\\d{2}\\s*-\\s*\\d{2}:\\d{2}|[^ \\]]+)\\]?",
+		filter,
+	);
+}
+
 function fieldRegex(symbols: string, valueRegexString: string, filter: string) {
 	// \uFE0F? allows an optional Variant Selector 16 on emojis.
 	let source = symbols + "\uFE0F?";
@@ -189,7 +198,7 @@ export const TASKS_PLUGIN_DEFAULT_SYMBOLS: DefaultTaskSerializerSymbols = {
 	idSymbol: "🆔",
 	TaskFormatRegularExpressions: {
 		priorityRegex: fieldRegex("(🔺|⏫|🔼|🔽|⏬)", "", ""),
-		durationRegex: dateFieldRegex("⏰", ""),
+		durationRegex: durationFieldRegex("⏰", ""),
 		startDateRegex: dateFieldRegex("🛫", ""),
 		createdDateRegex: dateFieldRegex("➕", ""),
 		scheduledDateRegex: dateFieldRegex("(?:⏳|⌛)", ""),
@@ -211,7 +220,7 @@ export const TASKS_PLUGIN_DEFAULT_SYMBOLS: DefaultTaskSerializerSymbols = {
 	},
 	TaskFormatRegularExpWithGlobal: {
 		priorityRegex: fieldRegex("(🔺|⏫|🔼|🔽|⏬)", "", "g"),
-		durationRegex: dateFieldRegex("⏰", "g"),
+		durationRegex: durationFieldRegex("⏰", "g"),
 		startDateRegex: dateFieldRegex("🛫", "g"),
 		createdDateRegex: dateFieldRegex("➕", "g"),
 		scheduledDateRegex: dateFieldRegex("(?:⏳|⌛)", "g"),

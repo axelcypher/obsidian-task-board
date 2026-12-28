@@ -22,7 +22,7 @@ test("a folder filter covers sub-folders, but no folder that only starts with th
 	assert.deepEqual(await scanned(FOLDERS, { folders: { values: [], polarity: ONLY } }), ["root", "shop", "sub", "work"]);
 });
 
-test("the folders offered by the filter dialog work as filter", { todo: "BUG TB-31: they end with a slash, which matches no folder: excluded folders are scanned all the same" }, async () => {
+test("the folders offered by the filter dialog work as filter", async () => {
 	const t = await startPlugin(FOLDERS);
 	const work = src.suggestions.getFolderSuggestions(t.app).find((folder: string) => folder.startsWith("Work/"));
 	assert.deepEqual(await scanned(FOLDERS, { folders: { values: [work], polarity: NOT } }), ["root", "shop"]);
@@ -71,19 +71,19 @@ test("a frontmatter filter compares texts and lists", async () => {
 	assert.deepEqual(await frontmatter('["stage": dra]', NOT), ["draft", "final"]);
 });
 
-test("the properties offered by the filter dialog work as filter", { todo: "BUG TB-30: numbers and checkboxes are compared with a text and never match" }, async () => {
+test("the properties offered by the filter dialog work as filter", async () => {
 	const notes = { "a.md": "---\nhidden: true\n---\n- [ ] A", "b.md": "---\nyear: 2026\n---\n- [ ] B" };
 	const [hidden, year] = src.suggestions.getYAMLPropertySuggestions((await startPlugin(notes)).app);
 	assert.deepEqual(await scanned(notes, { frontmatter: { values: [hidden], polarity: NOT } }), ["B"]);
 	assert.deepEqual(await scanned(notes, { frontmatter: { values: [year], polarity: ONLY } }), ["B"]);
 });
 
-test("two filter values of the same property both count", { todo: "BUG TB-30: only the first value of a property is looked at" }, async () => {
+test("two filter values of the same property both count", async () => {
 	const values = ['["stage": draft]', '["stage": final]'];
 	assert.deepEqual(await scanned(PROPERTIES, { frontmatter: { values, polarity: NOT } }), []);
 });
 
-test("\"Only scan this\" leaves out notes without frontmatter", { todo: "BUG TB-30: a note without frontmatter passes every frontmatter filter" }, async () => {
+test("\"Only scan this\" leaves out notes without frontmatter", async () => {
 	const notes = { ...PROPERTIES, "c.md": "- [ ] none" };
 	assert.deepEqual(await scanned(notes, { frontmatter: { values: ['["stage": draft]'], polarity: ONLY } }), ["draft"]);
 });

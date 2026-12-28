@@ -57,7 +57,7 @@ test("clicking a checkbox changes exactly this line of the note", async () => {
 	}
 });
 
-test("of two identical sub-items only the clicked one changes", { todo: "BUG TB-11: the clicked line is compared by its text, so both are ticked" }, async () => {
+test("of two identical sub-items only the clicked one changes", async () => {
 	for (const [name, Card] of Object.entries(CARDS)) {
 		const t = await startPlugin({ "a.md": "intro\n- [ ] Parent\n\t- [ ] Call\n\t- [ ] Mail\n\t- [ ] Call\n" });
 		checkboxes(t, Card, "Parent").sub[2].onChange!();

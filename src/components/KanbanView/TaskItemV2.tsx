@@ -556,9 +556,9 @@ const TaskItemV2: React.FC<TaskProps> = ({ dataAttributeIndex, plugin, task, act
 	}
 
 	// Function to handle the checkbox toggle inside the task body
-	const handleSubtaskCheckboxChange = (subTaskLine: string, isCompleted: boolean) => {
+	const handleSubtaskCheckboxChange = (bodyIndex: number) => {
 		const updatedBody = task.body.map((line, idx) => {
-			if (line === subTaskLine) {
+			if (idx === bodyIndex) {
 				// Toggle the checkbox status only for the specific line
 
 				const symbol = extractCheckboxSymbol(line);
@@ -1066,12 +1066,14 @@ const TaskItemV2: React.FC<TaskProps> = ({ dataAttributeIndex, plugin, task, act
 			const body = task.body ?? [];
 			if (body.length === 0) return null;
 
-			const allSubTasks = body.filter(line => TaskRegularExpressions.taskRegex.test(line));
+			const allSubTasks = body
+				.map((line, bodyIndex) => ({ line, bodyIndex }))
+				.filter(({ line }) => TaskRegularExpressions.taskRegex.test(line));
 			// console.log("renderSubTasks : allSubTasks :", allSubTasks);
 			// if (allSubTasks.length === 0) return null;
 
 			const total = allSubTasks.length;
-			const completed = allSubTasks.filter(line => isTaskCompleted(line, false, plugin.settings)).length;
+			const completed = allSubTasks.filter(({ line }) => isTaskCompleted(line, false, plugin.settings)).length;
 
 			const showSubTaskSummaryBar = globalSettings.visiblePropertiesList?.includes(taskPropertiesNames.SubTasksMinimized);
 
@@ -1104,7 +1106,7 @@ const TaskItemV2: React.FC<TaskProps> = ({ dataAttributeIndex, plugin, task, act
 						</div>
 					)}
 					<div className={showSubtasks ? 'taskItemBodySubtaskSection-show' : 'taskItemBodySubtaskSection-hide'}>
-						{allSubTasks.map((line, index) => {
+						{allSubTasks.map(({ line, bodyIndex }, index) => {
 							// console.log("renderSubTasks : This uses memo, so only run when the subTask state variable updates... | Value of isSubTask :", isSubTask);
 							const isSubTaskCompleted = isTaskCompleted(line, false, plugin.settings);
 
@@ -1131,7 +1133,7 @@ const TaskItemV2: React.FC<TaskProps> = ({ dataAttributeIndex, plugin, task, act
 										type="checkbox"
 										className="taskItemBodySubtaskItemCheckbox"
 										checked={isSubTaskCompleted}
-										onChange={() => handleSubtaskCheckboxChange(line, isSubTaskCompleted)}
+										onChange={() => handleSubtaskCheckboxChange(bodyIndex)}
 										onDoubleClick={(e) => {
 											e.preventDefault();
 										}}

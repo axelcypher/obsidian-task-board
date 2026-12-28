@@ -43,11 +43,11 @@ test("dates are added, read back, changed and removed in every format", () => {
 	}
 });
 
-test("the cancelled date in Dataview format is read back", { todo: "BUG TB-21: [cancelled:: ...] is only recognised without a time, so it is ignored, doubled and never removed" }, () => {
+test("the cancelled date in Dataview format is read back", () => {
 	dateRoundTrip("3", DATES[5]);
 });
 
-test("an own date format is read back in Dataview form", { todo: "BUG TB-21: [due:: 31/12/2026] is written, but neither read nor replaced, every change adds another one" }, () => {
+test("an own date format is read back in Dataview form", () => {
 	dateRoundTrip("3", OWN_FORMAT);
 });
 
@@ -72,7 +72,7 @@ test("a date from another format is replaced, not doubled", () => {
 	}
 });
 
-test("a date time format with a blank can be removed again", { todo: "BUG TB-21: only the date is removed, the time stays in the task" }, () => {
+test("a date time format with a blank can be removed again", () => {
 	const g = settings({ dateTimeFormat: "yyyy-MM-dd HH:mm" });
 	assert.equal(formatter.sanitizeCompletionDate(g, "- [x] A ✅ 2026-12-24 10:15", "").trimEnd(), "- [x] A");
 	assert.equal(formatter.sanitizeCancelledDate(g, "- [-] A ❌ 2026-12-24 10:15", "").trimEnd(), "- [-] A");
@@ -108,7 +108,7 @@ test("priorities are added, read back and changed in every format", () => {
 	}
 });
 
-test("removing the priority removes its emoji", { todo: "BUG TB-12: the emoji is replaced by the digit 0" }, () => {
+test("removing the priority removes its emoji", () => {
 	for (const taskPropertyFormat of FORMATS) {
 		assert.equal(formatter.sanitizePriority(settings({ taskPropertyFormat }), "- [ ] A ⏫", 0).trimEnd(), "- [ ] A");
 	}
@@ -125,16 +125,23 @@ test("a time range can be added and changed in every format", () => {
 	}
 });
 
-test("a time range is read back with its end", { todo: "BUG TB-14: in the emoji formats only the start is read" }, () => {
+test("a time range is read back with its end", () => {
 	for (const taskPropertyFormat of FORMATS) {
 		const line = formatter.sanitizeTime(settings({ taskPropertyFormat }), LINE, "09:00 - 10:00");
 		assert.equal(read(line).time, "09:00 - 10:00", line);
 	}
 });
 
-test("changing a time range at the start of the task replaces it", { todo: "BUG TB-14: the old range stays in front, the new one is appended" }, () => {
+test("changing a time range at the start of the task replaces it", () => {
 	const line = formatter.sanitizeTime(settings(), "- [ ] 09:00 - 10:00 Meeting", "11:00 - 12:00");
 	assert.ok(!line.includes("09:00"), line);
+});
+
+test("a time range in the text of the user is not touched", () => {
+	const line = "- [ ] see [Plan] 09:00 - 10:00 there";
+	assert.equal(formatter.sanitizeTime(settings(), line, ""), line);
+	assert.ok(formatter.sanitizeTime(settings(), line, "11:00 - 12:00").startsWith(`${line} `));
+	assert.equal(formatter.sanitizeTime(settings({ taskPropertyFormat: "2" }), "- [ ] 09:00 - 10:00 Meet Bob", "11:00 - 12:00", { lineNumber: 1, charIndex: 25 }), "- [ ] Meet ⏰ 11:00 - 12:00 Bob");
 });
 
 test("tags are added and removed, the rest of the text stays", () => {
@@ -144,11 +151,11 @@ test("tags are added and removed, the rest of the text stays", () => {
 	assert.deepEqual(read("- [ ] A #work/home #Übung [[Note#Heading]]").tags, ["#work/home", "#Übung"]);
 });
 
-test("changing tags keeps the indentation of a nested task", { todo: "BUG TB-13: indentation by blanks shrinks to one blank, the task drops out of its list" }, () => {
+test("changing tags keeps the indentation of a nested task", () => {
 	assert.equal(formatter.sanitizeTags("    - [ ] A #a", ["#b"]), "    - [ ] A #b");
 });
 
-test("a tag and its sub-tag are different tags", { todo: "BUG TB-13: #work is cut out of #work/home, and not added next to it" }, () => {
+test("a tag and its sub-tag are different tags", () => {
 	assert.equal(formatter.sanitizeTags("- [ ] A #work/home #work", ["#work/home"]), "- [ ] A #work/home");
 	assert.equal(formatter.sanitizeTags("- [ ] A #work/home", ["#work/home", "#work"]), "- [ ] A #work/home #work");
 });
@@ -164,14 +171,36 @@ test("dependencies are added, read back, changed and removed", () => {
 	}
 });
 
-test("changing a list of dependencies keeps the text behind it apart", { todo: "BUG TB-29: the blank behind the list is lost, the next word becomes part of the id" }, () => {
+test("changing a list of dependencies keeps the text behind it apart", () => {
 	const line = formatter.sanitizeDependsOn(settings(), "- [ ] A ⛔ 7, 8 then B", ["8"]);
 	assert.equal(line, "- [ ] A ⛔ 8 then B");
 });
 
-test("a block id stays at the end of the line", { todo: "BUG TB-15: properties are appended behind ^id, links to the block no longer work" }, () => {
+test("a block id stays at the end of the line", () => {
 	const line = formatter.sanitizeDueDate(settings(), "- [ ] A ^abc123", "2026-12-31");
 	assert.match(line, / \^abc123$/);
+});
+
+test("every property stays in front of the block id", async () => {
+	const line = "- [ ] A ^abc123";
+	const g = settings({ taskPropertyFormat: "2" });
+	for (const cursor of [undefined, { lineNumber: 1, charIndex: line.length }]) {
+		assert.equal(formatter.sanitizePriority(g, line, 1, cursor).replace(/ +/g, " "), "- [ ] A 🔺 ^abc123");
+		assert.equal(formatter.sanitizeTime(g, line, "09:00 - 10:00", cursor).replace(/ +/g, " "), "- [ ] A ⏰ 09:00 - 10:00 ^abc123");
+		assert.equal(formatter.sanitizeCompletionDate(g, line, "2026-12-24T10:15:30", cursor).replace(/ +/g, " "), "- [ ] A ✅ 2026-12-24T10:15:30 ^abc123");
+		assert.equal(formatter.sanitizeTags(line, ["#b"], cursor), "- [ ] A #b ^abc123");
+	}
+	const t = await startPlugin({}, { configure: (s) => ((s.autoAddUniqueID = true), (s.uniqueIdCounter = 7)) });
+	assert.equal((await formatter.addIdToTaskContent(t.plugin, `${line}\n\t- note`)).formattedTaskContent, "- [ ] A 🆔 8 ^abc123\n\t- note");
+});
+
+test("text behind a completion date is not taken for its time", () => {
+	const g = settings({ dateTimeFormat: "yyyy-MM-dd HH:mm" });
+	assert.equal(formatter.sanitizeCompletionDate(g, "- [x] A ✅ 2026-12-24 with Bob", "").replace(/ +/g, " "), "- [x] A with Bob");
+});
+
+test("a reminder without a valid date changes nothing", () => {
+	assert.equal(formatter.sanitizeReminder(settings(), "- [ ] A (@09:00)", "31/12/2026T09:00"), "- [ ] A (@09:00)");
 });
 
 test("a unique id goes to the task itself and is only given once", async () => {

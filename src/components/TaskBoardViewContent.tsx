@@ -124,8 +124,8 @@ const TaskBoardViewContent: React.FC<{ app: App; plugin: TaskBoard; boardConfigs
 			// Apply board filters to tasks
 			const boardFilteredTasks = {
 				...allTasks,
-				Pending: advancedFilterer(folderPending, boardFilter),
-				Completed: advancedFilterer(folderCompleted, boardFilter),
+				Pending: advancedFilterer(folderPending, boardFilter, plugin.settings.data.globalSettings.dateFormat),
+				Completed: advancedFilterer(folderCompleted, boardFilter, plugin.settings.data.globalSettings.dateFormat),
 			};
 
 			// Update task count in settings

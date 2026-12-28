@@ -114,6 +114,7 @@ export default class VaultScanner {
 	): Promise<string> {
 		try {
 			const fileNameWithPath = file.path;
+			let isFileChanged = false;
 			const fileContent = await readDataOfVaultFile(
 				this.plugin,
 				fileNameWithPath,
@@ -192,7 +193,7 @@ export default class VaultScanner {
 						scanFilters,
 					)
 				) {
-					this.tasksDetectedOrUpdated = true;
+					isFileChanged = true;
 
 					// Extract sub-tasks from the note content (excluding frontmatter)
 					const contentWithoutFrontmatter = fileContent.replace(
@@ -293,7 +294,7 @@ export default class VaultScanner {
 						oldCompletedFileCache,
 					);
 					if (pendingCacheCompare && completedCacheCompare) {
-						this.tasksDetectedOrUpdated = false;
+						isFileChanged = false;
 					}
 				}
 
@@ -305,11 +306,18 @@ export default class VaultScanner {
 					delete this.tasksCache.Completed[fileNameWithPath];
 				}
 
+				// Only set here and reset when saving, otherwise the next scanned file would hide this change.
+				if (isFileChanged) this.tasksDetectedOrUpdated = true;
 				return "true";
 			} else {
 				// Else, proceed with inline-tasks(checklists) detection inside the file content.
 				for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
 					const line = lines[lineIndex];
+					const commentEnd = findEndOfCommentedTask(lines, lineIndex);
+					if (commentEnd !== null) {
+						lineIndex = commentEnd;
+						continue;
+					}
 					if (isTaskLine(line)) {
 						const taskStatus = extractCheckboxSymbol(line);
 
@@ -328,7 +336,7 @@ export default class VaultScanner {
 
 						const tags = extractTags(line);
 						if (scanFilterForTags(tags, scanFilters)) {
-							this.tasksDetectedOrUpdated = true;
+							isFileChanged = true;
 							const legacyId = extractTaskId(line);
 							const isThisCompletedTask = isTaskCompleted(
 								line,
@@ -352,9 +360,9 @@ export default class VaultScanner {
 							const dependsOn = extractDependsOn(line);
 							const reminder = extractReminder(
 								line,
-								startDate ? startDate[1] : "",
-								scheduledDate ? scheduledDate[1] : "",
-								dueDate ? dueDate[1] : "",
+								startDate,
+								scheduledDate,
+								dueDate,
 							);
 							const completionDate =
 								extractCompletionDate(line)?.[1] ?? "";
@@ -487,7 +495,7 @@ export default class VaultScanner {
 				);
 
 				if (pendingCacheCompare) {
-					this.tasksDetectedOrUpdated = false;
+					isFileChanged = false;
 				} else {
 					// Moving the fileNameWithPath object to be placed at the top inside this.tasksCache.Pending, so that its shown at top inside columns as a default sorting criteria to show latest modified tasks on top.
 					const pending = this.tasksCache.Pending;
@@ -515,7 +523,7 @@ export default class VaultScanner {
 					// }
 				}
 
-				if (!completedCacheCompare) this.tasksDetectedOrUpdated = true;
+				if (!completedCacheCompare) isFileChanged = true;
 
 				// Cleanup the file-object if it doesnt contain any taskItem.
 				if (
@@ -536,7 +544,7 @@ export default class VaultScanner {
 					// }
 
 					delete this.tasksCache.Pending[fileNameWithPath];
-					this.tasksDetectedOrUpdated = true;
+					isFileChanged = true;
 				}
 
 				// secondCondition =
@@ -555,9 +563,11 @@ export default class VaultScanner {
 					oldCompletedFileCache
 				) {
 					delete this.tasksCache.Completed[fileNameWithPath];
-					this.tasksDetectedOrUpdated = true;
+					isFileChanged = true;
 				}
 
+				// Only set here and reset when saving, otherwise the next scanned file would hide this change.
+				if (isFileChanged) this.tasksDetectedOrUpdated = true;
 				return "true";
 			}
 		} catch (error) {
@@ -582,7 +592,7 @@ export default class VaultScanner {
 		try {
 			const scanFilters =
 				this.plugin.settings.data.globalSettings.scanFilters;
-			let isFileScanned: string = "";
+			let isAnyFileScanned = false;
 			for (const file of files) {
 				if (
 					file !== null &&
@@ -593,10 +603,11 @@ export default class VaultScanner {
 					)
 				) {
 					// TODO : Try testing if removing the await from the below line will going to speed up the process.
-					isFileScanned = await this.extractTasksFromFile(
+					const isFileScanned = await this.extractTasksFromFile(
 						file,
 						scanFilters,
 					);
+					if (isFileScanned === "true") isAnyFileScanned = true;
 				} else {
 					if (showNotice) {
 						new Notice(t("not-valid-file-type-for-scanning"), 5000);
@@ -605,7 +616,7 @@ export default class VaultScanner {
 			}
 
 			let result = false;
-			if (isFileScanned === "true") {
+			if (isAnyFileScanned) {
 				if (showNotice) {
 					new Notice(t("tasks-refreshed-successfully"));
 				}
@@ -678,6 +689,8 @@ export default class VaultScanner {
 	async saveTasksToJsonCache() {
 		// if (!this.tasksDetectedOrUpdated) return;
 
+		// Before writing, so that a change found meanwhile is saved afterwards.
+		this.tasksDetectedOrUpdated = false;
 		this.tasksCache.Modified_at = getCurrentLocalDateTimeString();
 		const result = await writeJsonCacheDataToDisk(
 			this.plugin,
@@ -696,7 +709,6 @@ export default class VaultScanner {
 			// 		eventEmitter.emit("REFRESH_COLUMN");
 			// 	}
 		}, 100);
-		this.tasksDetectedOrUpdated = false;
 
 		return result;
 
@@ -894,6 +906,26 @@ export function extractTaskId(text: string): RegExpMatchArray | null {
 }
 
 /**
+ * Archiving without an archive file comments a task out in place: `%%- [ ] Task` … sub-items … `- [ ] Last%%`.
+ * Only exactly this form is recognised, so a stray `%%` never hides tasks from the board.
+ * @returns The index of the line with the closing `%%`, or null if no commented out task starts at `startIndex`.
+ */
+function findEndOfCommentedTask(
+	lines: string[],
+	startIndex: number,
+): number | null {
+	if (!/^%%[\s>]*(?:[-*+]|\d+[.)]) +\[.\]/u.test(lines[startIndex])) {
+		return null;
+	}
+	for (let index = startIndex; index < lines.length; index++) {
+		// The sub-items of a task end at the first empty line.
+		if (lines[index].trim() === "") return null;
+		if (lines[index].trimEnd().endsWith("%%")) return index;
+	}
+	return null;
+}
+
+/**
  * Extracts the body of a task from an array of lines. The body is considered as the lines
  * that have indentation (either with '>' or '\t'), and the extraction stops when an empty line is encountered.
  * @param {string[]} lines - The array of lines to extract the body from.
@@ -927,7 +959,7 @@ export function extractBody(
 			}
 			const requiredIndent = indentationString.repeat(n + 1);
 			if (!sanitizedLine.startsWith(requiredIndent)) {
-				return [];
+				break;
 			}
 		}
 
@@ -1173,17 +1205,10 @@ export function extractReminder(
 	// 	return match[0].replace("🔔", "").trim();
 	// }
 
-	// New patterns
-	// match = text.match(/\(\@(\d{4}-\d{2}-\d{2}( \d{2}:\d{2})?)\)/);
-	// if (match) {
-	// 	const dateStr = match[1];
-	// 	if (dateStr.includes(" ")) {
-	// 		const [date, time] = dateStr.split(" ");
-	// 		return `${date}T${time}`;
-	// 	} else {
-	// 		return `${dateStr}T09:00`;
-	// 	}
-	// }
+	match = text.match(/\(\@(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2})\)/);
+	if (match) {
+		return { parsedString: match[0], value: `${match[1]}T${match[2]}` };
+	}
 
 	match = text.match(/\(\@(\d{2}:\d{2})\)/);
 	if (match) {
@@ -1243,7 +1268,7 @@ export function extractCompletionDate(text: string): RegExpMatchArray | null {
 		return match;
 	}
 
-	match = text.match(/\@completion\(\s*([^ ]+)\)/);
+	match = text.match(/\@completion\(\s*(.*?)\)/);
 	if (match && match[1]) {
 		return match;
 	}
@@ -1268,7 +1293,7 @@ export function extractCancelledDate(text: string): RegExpMatchArray | null {
 		return match;
 	}
 
-	match = text.match(/\@cancelled\(\s*([^ ]+)\)/);
+	match = text.match(/\@cancelled\(\s*(.*?)\)/);
 	if (match && match[1]) {
 		return match;
 	}

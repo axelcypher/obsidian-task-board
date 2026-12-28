@@ -105,7 +105,7 @@ test("a single line from the Tasks plugin replaces the task and keeps its sub-it
 	}
 });
 
-test("the next occurrence of a recurring task keeps the sub-items", { todo: "BUG TB-16: an assignment instead of a comparison skips the branch that copies them" }, async () => {
+test("the next occurrence of a recurring task keeps the sub-items", async () => {
 	const t = await startPlugin({ "a.md": `intro\n${RENT}\n\t- [ ] Transfer\n- [ ] Other\n` }, withTasksPlugin(`${NEXT}\n${DONE}`));
 	handleCheckboxChange(t.plugin, t.task("rent"));
 	await settle();

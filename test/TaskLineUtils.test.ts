@@ -97,7 +97,7 @@ test("deleting a task leaves its neighbours alone", async () => {
 	}
 });
 
-test("deleting a nested task takes its sub-items along", { todo: "BUG TB-10: a nested task followed by a sibling is cached without its sub-items, so they are left behind" }, async () => {
+test("deleting a nested task takes its sub-items along", async () => {
 	const t = await startPlugin({ "a.md": "- Project\n\t- [ ] Task\n\t\t- [ ] Sub\n\t- [ ] Next\n" });
 	await deleteTaskFromFile(t.plugin, t.task("Task"));
 	assert.equal(t.text("a.md"), "- Project\n\t- [ ] Next\n");
@@ -367,7 +367,7 @@ test("without an archive file the task is commented out in place", async () => {
 	assert.deepEqual(t.tasks().map((task) => task.title), ["- [ ] Other"]);
 });
 
-test("a commented out task leaves the board together with its sub-items", { todo: "BUG TB-9: its sub-items are scanned as open tasks, the last one including the closing %%" }, async () => {
+test("a commented out task leaves the board together with its sub-items", async () => {
 	const t = await startPlugin({ "a.md": "intro\n- [ ] Done\n\t- [ ] Sub\n- [ ] Other\n" });
 	await archiveTask(t.plugin, t.task("Done"));
 	await settle();

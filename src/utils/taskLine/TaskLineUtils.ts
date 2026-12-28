@@ -244,12 +244,14 @@ export const updateTaskInFile = async (
  * @param {plugin} plugin - plugin instance
  * @param {tasksPlugin} tasksPlugin - tasks plugin instance
  * @param {oldTask} oldTask - the original task item object
+ * @param {string} titleToToggle - the task line to toggle, if it differs from the one in the file
  * @returns A promise that resolves with no value when the task is successfully updated in the file.
  */
 export const useTasksPluginToUpdateInFile = async (
 	plugin: TaskBoard,
 	tasksPlugin: TasksPluginApi,
 	oldTask: taskItem,
+	titleToToggle: string = oldTask.title,
 ): Promise<void> => {
 	try {
 		// Prepare the updated task block
@@ -260,7 +262,7 @@ export const useTasksPluginToUpdateInFile = async (
 		if (tasksPlugin.isTasksPluginEnabled()) {
 			const { formattedTaskContent, newId } = await addIdToTaskContent(
 				plugin,
-				oldTask.title,
+				titleToToggle,
 			);
 			const oldTaskTitleWithId = formattedTaskContent;
 			const tasksPluginApiOutput =
@@ -298,7 +300,7 @@ export const useTasksPluginToUpdateInFile = async (
 					completeOldTaskContent,
 					newContent,
 				);
-			} else if ((twoTaskTitles.length = 1)) {
+			} else if (twoTaskTitles.length === 1) {
 				const { formattedTaskContent, newId } =
 					await addIdToTaskContent(plugin, tasksPluginApiOutput);
 				const tasksPluginApiOutputWithId = formattedTaskContent;
@@ -313,7 +315,7 @@ export const useTasksPluginToUpdateInFile = async (
 					completeOldTaskContent,
 					newContent,
 				);
-			} else if ((twoTaskTitles.length = 2)) {
+			} else if (twoTaskTitles.length === 2) {
 				// if (twoTaskTitles[1].trim().startsWith("- [x]")) {
 				newContent = `${twoTaskTitles[0]}${
 					oldTask.body.length > 0

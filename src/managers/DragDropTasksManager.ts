@@ -1,3 +1,4 @@
+import { findColumnIndex } from "src/utils/algorithms/ColumnSegregator";
 import TaskBoard from "main";
 import { Notice, Platform } from "obsidian";
 import { ColumnData } from "src/interfaces/BoardConfigs";
@@ -1191,9 +1192,12 @@ class DragDropTasksManager {
 		}
 
 		let newSettings = plugin.settings;
-		newSettings.data.boardConfigs[
-			currentDragData.currentBoardIndex
-		].columns[targetColumnData.index - 1] = targetColumnData;
+		const columns =
+			newSettings.data.boardConfigs[currentDragData.currentBoardIndex]
+				.columns;
+		const columnIndex = findColumnIndex(columns, targetColumnData);
+		if (columnIndex === -1) return;
+		columns[columnIndex] = targetColumnData;
 
 		// Persist settings and refresh the board
 		plugin.saveSettings(newSettings);

@@ -32,19 +32,6 @@ export function migrateSettings(defaults: any, settings: any): PluginDataJson {
 
 			// -----------------------------------
 			/**
-			 * @since v1.9.0
-			 * @type Temporary
-			 * @note Remove this on the next version release where this migration will run.
-			 *
-			 * This is migration is only applied to replace the older settings available in users configs with the new settings as per the new Settinsg section added in the global settings.
-			 */
-			if (key === "customStatuses") {
-				settings[key] =
-					DEFAULT_SETTINGS.data.globalSettings.customStatuses;
-			}
-
-			// -----------------------------------
-			/**
 			 * @since v1.9.2
 			 * @type Temporary
 			 * @note Remove this on the next version release where this migration will run.
@@ -274,6 +261,13 @@ export async function importConfigurations(
 		// }
 
 		const importedData: PluginDataJson = JSON.parse(importedContent);
+		if (
+			!Array.isArray(importedData?.data?.boardConfigs) ||
+			typeof importedData.data.globalSettings !== "object" ||
+			importedData.data.globalSettings === null
+		) {
+			throw new Error("The file contains no Task Board settings.");
+		}
 
 		// Get current settings and defaults
 		const currentData = plugin.settings;

@@ -139,7 +139,7 @@ export async function openTasksPluginEditModal(
 					completeOldTaskContent,
 					newContent,
 				);
-			} else if ((twoTaskTitles.length = 1)) {
+			} else if (twoTaskTitles.length === 1) {
 				const { formattedTaskContent, newId } =
 					await addIdToTaskContent(plugin, tasksPluginApiOutput);
 				const tasksPluginApiOutputWithId = formattedTaskContent;
@@ -154,7 +154,7 @@ export async function openTasksPluginEditModal(
 					completeOldTaskContent,
 					newContent,
 				);
-			} else if ((twoTaskTitles.length = 2)) {
+			} else if (twoTaskTitles.length === 2) {
 				newContent = `${twoTaskTitles[0]}${
 					oldTask.body.length > 0
 						? `\n${oldTask.body.join("\n")}`

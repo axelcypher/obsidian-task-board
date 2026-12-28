@@ -52,7 +52,7 @@ test("settings renamed in older versions are taken over", async () => {
 	assert.deepEqual(shown.map((task: any) => task.title), ["- [ ] A #home"]);
 });
 
-test("own statuses survive an update", { todo: "BUG TB-22: every update replaces them by the default ones" }, async () => {
+test("own statuses survive an update", async () => {
 	const t = await startPlugin({}, { data: oldSettings(({ globalSettings }) => globalSettings.customStatuses.push(WAITING)) });
 	assert.deepEqual(stored(t).data.globalSettings.customStatuses.at(-1), WAITING);
 });
@@ -106,7 +106,7 @@ test("a cancelled import or a broken file changes nothing, only the broken file 
 	}
 });
 
-test("a JSON file without settings changes nothing", { todo: "BUG TB-23: every JSON file is accepted, the boards are replaced by the default ones" }, async () => {
+test("a JSON file without settings changes nothing", async () => {
 	for (const content of ["{}", "[1, 2]", "5", '{"name": "something else"}']) {
 		const t = await startPlugin({}, { data: oldSettings() });
 		await importFile(t, content);

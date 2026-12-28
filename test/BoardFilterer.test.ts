@@ -65,26 +65,37 @@ test("date conditions", () => {
 	assert.deepEqual(only("due", "isNotEmpty"), ["early", "later", "today"]);
 });
 
-test("tasks without a date are neither before nor after one", { todo: "BUG TB-26: a missing date counts as equal, so \"on or before\" shows undated tasks" }, () => {
+test("tasks without a date are neither before nor after one", () => {
 	assert.deepEqual(only("due", "onOrBefore", "2026-12-24"), ["early", "today"]);
 	assert.deepEqual(only("due", "onOrAfter", "2026-12-24"), ["later", "today"]);
 });
 
-test("\"is not empty\" works for lists", { todo: "BUG TB-26: an empty list counts as not empty" }, () => {
+test("\"is not empty\" works for lists", () => {
 	assert.deepEqual(only("tags", "isNotEmpty"), ["early", "other", "today"]);
 	assert.deepEqual(only("dependencies", "isNotEmpty"), ["today"]);
 });
 
-test("the id can be filtered", { todo: "BUG TB-26: the dialog offers the property, the filter does not know it" }, () => {
+test("the id can be filtered", () => {
 	assert.deepEqual(only("id", "is", "7"), ["early"]);
 });
 
-test("the start time can be compared", { todo: "BUG TB-26: times are parsed as dates, so \"before\" never matches" }, () => {
+test("the start time can be compared", () => {
 	assert.deepEqual(only("startTime", "before", "12:00"), ["none"]);
 });
 
-test("a completion date with time belongs to its day", { todo: "BUG TB-26: the filter value is midnight, so the day itself is missing" }, () => {
+test("a completion date with time belongs to its day", () => {
 	assert.deepEqual(only("completedDate", "is", "2026-12-24"), ["later"]);
+});
+
+test("dates in an own format are compared by their day", () => {
+	const task = (due: string) => ({ ...tasks()[0], due });
+	const due = (condition: string, value: string) => {
+		const filter = { rootCondition: "all", filterGroups: [group("all", ["due", condition, value])] };
+		return src.boardFilterer.advancedFilterer([task("05/03/2026"), task("")], filter, "dd/MM/yyyy").map((entry: any) => entry.due);
+	};
+	for (const condition of ["is", "onOrBefore", "onOrAfter"]) assert.deepEqual(due(condition, "2026-03-05"), ["05/03/2026"], condition);
+	for (const condition of ["before", "after"]) assert.deepEqual(due(condition, "2026-03-05"), [], condition);
+	assert.deepEqual(due("isNot", "2026-03-05"), [""]);
 });
 
 test("groups and the filter as a whole can require all, any or none", () => {

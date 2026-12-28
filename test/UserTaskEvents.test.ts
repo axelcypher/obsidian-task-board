@@ -3,6 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { settle, src, startPlugin } from "./helpers/plugin.ts";
+import { App } from "./helpers/obsidian.ts";
 
 const { updateTaskItemDate, updateTaskItemPriority, updateTaskItemReminder, updateTaskItemStatus, updateTaskItemTags } = src.userEvents;
 
@@ -58,7 +59,7 @@ test("a status chosen in the menu sets and removes the completion date", async (
 	}
 });
 
-test("a reminder written by the plugin is shown again", { todo: "BUG TB-20: (@date time) is not read, (@time) becomes 0T09:00" }, async () => {
+test("a reminder written by the plugin is shown again", async () => {
 	for (const notificationService of ["reminderPlugin", "obsiApp"]) {
 		const t = await startPlugin({ "a.md": "intro\n- [ ] A 📅 2026-12-31\n" }, { configure: (s) => (s.notificationService = notificationService) });
 		updateTaskItemReminder(t.plugin, t.task("A"), t.task("A"), "2026-12-31T09:00");
@@ -83,10 +84,21 @@ test("a task bound to its sub-items and dependencies cannot be completed before 
 	}
 });
 
-test("a recurring task is not completed without its next occurrence", { todo: "BUG TB-17: the menu and dragging set [x] directly, the Tasks plugin is not asked" }, async () => {
+test("a recurring task is not completed without its next occurrence", async () => {
 	const note = "intro\n- [ ] Pay rent 🔁 every month 📅 2026-12-31\n";
 	const t = await startPlugin({ "a.md": note });
 	await updateTaskItemStatus(t.plugin, t.task("rent"), t.task("rent"), "x");
 	await settle();
 	assert.equal(t.text("a.md"), note); // as with a click on the checkbox when the Tasks plugin is missing
+});
+
+test("completing a recurring task in the menu creates its next occurrence", async () => {
+	const app = new App();
+	const executeToggleTaskDoneCommand = (line: string) => `${line.replace("2026-12-31", "2027-01-31")}\n${line.replace("[ ]", "[x]")}`;
+	app.plugins.plugins["obsidian-tasks-plugin"] = { apiV1: { executeToggleTaskDoneCommand } };
+	const rent = "- [ ] Pay rent 🔁 every month 📅 2026-12-31";
+	const t = await startPlugin({ "a.md": `intro\n${rent}\n` }, { app });
+	await updateTaskItemStatus(t.plugin, t.task("rent"), t.task("rent"), "x");
+	await settle();
+	assert.equal(t.text("a.md"), `intro\n${rent.replace("2026-12-31", "2027-01-31")}\n${rent.replace("[ ]", "[x]")}\n`);
 });

@@ -2,6 +2,8 @@
 
 import { columnSortingCriteria } from "src/interfaces/BoardConfigs";
 import { taskItem } from "src/interfaces/TaskItem";
+import { DEFAULT_DATE_FORMAT, DEFAULT_DATE_TIME_FORMAT } from "src/interfaces/Constants";
+import { isValid, parse } from "date-fns";
 
 /**
  * Gets the property value from a task based on the criteria name
@@ -64,12 +66,30 @@ function getTaskPropertyValue(
 	}
 }
 
+/** Reads a date in the first matching format of the settings, otherwise as Javascript understands it. */
+function parseDate(value: string, formats: string[]): Date {
+	for (const format of formats) {
+		try {
+			const date = parse(value.trim(), format, new Date());
+			if (isValid(date)) return date;
+		} catch {
+			// not a valid format, see the settings
+		}
+	}
+	return new Date(value);
+}
+
 /**
  * Compares two dates
  * Returns: -1 if date1 < date2, 0 if equal, 1 if date1 > date2
  * Handles empty/null dates by placing them at the end for ascending order
  */
-function compareDates(date1: any, date2: any, order: "asc" | "desc"): number {
+function compareDates(
+	date1: any,
+	date2: any,
+	order: "asc" | "desc",
+	formats: string[]
+): number {
 	// Handle empty/null values
 	const hasDate1 = date1 && date1 !== "";
 	const hasDate2 = date2 && date2 !== "";
@@ -78,8 +98,8 @@ function compareDates(date1: any, date2: any, order: "asc" | "desc"): number {
 	if (!hasDate1) return order === "asc" ? 1 : -1; // Empty values go to end for asc, start for desc
 	if (!hasDate2) return order === "asc" ? -1 : 1;
 
-	const d1 = new Date(date1);
-	const d2 = new Date(date2);
+	const d1 = parseDate(String(date1), formats);
+	const d2 = parseDate(String(date2), formats);
 
 	if (isNaN(d1.getTime()) || isNaN(d2.getTime())) {
 		return 0;
@@ -145,7 +165,8 @@ function compareValues(
 	value1: any,
 	value2: any,
 	criteria: string,
-	order: "asc" | "desc"
+	order: "asc" | "desc",
+	dateFormats: string[]
 ): number {
 	// Handle date criteria
 	if (
@@ -158,7 +179,7 @@ function compareValues(
 			"completed",
 		].includes(criteria)
 	) {
-		return compareDates(value1, value2, order);
+		return compareDates(value1, value2, order, dateFormats);
 	}
 
 	// Handle time criteria
@@ -266,12 +287,16 @@ function compareValues(
  *
  * @param tasksToDisplay - Array of tasks to sort
  * @param sortCriteria - Array of sorting criteria to apply
+ * @param dateFormat - The date format of the settings
+ * @param dateTimeFormat - The date time format of the settings
  * @returns Sorted array of tasks
  */
 export function columnSortingAlgorithm(
 	startTimeConfig: string,
 	tasksToDisplay: taskItem[],
-	sortCriteria: columnSortingCriteria[]
+	sortCriteria: columnSortingCriteria[],
+	dateFormat: string = DEFAULT_DATE_FORMAT,
+	dateTimeFormat: string = DEFAULT_DATE_TIME_FORMAT
 ): taskItem[] {
 	// Return empty array if no tasks
 	if (!tasksToDisplay || tasksToDisplay.length === 0) {
@@ -316,7 +341,8 @@ export function columnSortingAlgorithm(
 				valueA,
 				valueB,
 				criterion.criteria,
-				criterion.order
+				criterion.order,
+				[dateFormat, dateTimeFormat]
 			);
 
 			// For priority and other criteria that already handle order internally,
