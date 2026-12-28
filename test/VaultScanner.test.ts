@@ -224,3 +224,8 @@ test("a note changed during a scan is scanned afterwards", { todo: "BUG TB-38: t
 	}
 	assert.deepEqual(titles(t), ["- [ ] A changed", "- [ ] B changed"]);
 });
+
+test("a stray %% hides no tasks", async () => {
+	const t = await startPlugin({ "a.md": "intro\n%%- [ ] Open\n\t- [ ] Sub\n\n%% note\n- [ ] One\n%%- [ ] Archived\n\t- [ ] Sub%%\n- [ ] Two\n" });
+	assert.deepEqual(t.tasks().map((task: any) => task.title.trim()), ["- [ ] Sub", "- [ ] One", "- [ ] Two"]);
+});

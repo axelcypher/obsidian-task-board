@@ -367,7 +367,7 @@ test("without an archive file the task is commented out in place", async () => {
 	assert.deepEqual(t.tasks().map((task) => task.title), ["- [ ] Other"]);
 });
 
-test("a commented out task leaves the board together with its sub-items", { todo: "BUG TB-9: its sub-items are scanned as open tasks, the last one including the closing %%" }, async () => {
+test("a commented out task leaves the board together with its sub-items", async () => {
 	const t = await startPlugin({ "a.md": "intro\n- [ ] Done\n\t- [ ] Sub\n- [ ] Other\n" });
 	await archiveTask(t.plugin, t.task("Done"));
 	await settle();

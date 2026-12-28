@@ -310,6 +310,11 @@ export default class VaultScanner {
 				// Else, proceed with inline-tasks(checklists) detection inside the file content.
 				for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
 					const line = lines[lineIndex];
+					const commentEnd = findEndOfCommentedTask(lines, lineIndex);
+					if (commentEnd !== null) {
+						lineIndex = commentEnd;
+						continue;
+					}
 					if (isTaskLine(line)) {
 						const taskStatus = extractCheckboxSymbol(line);
 
@@ -890,6 +895,26 @@ export function extractTaskId(text: string): RegExpMatchArray | null {
 		return idMatch;
 	}
 
+	return null;
+}
+
+/**
+ * Archiving without an archive file comments a task out in place: `%%- [ ] Task` … sub-items … `- [ ] Last%%`.
+ * Only exactly this form is recognised, so a stray `%%` never hides tasks from the board.
+ * @returns The index of the line with the closing `%%`, or null if no commented out task starts at `startIndex`.
+ */
+function findEndOfCommentedTask(
+	lines: string[],
+	startIndex: number,
+): number | null {
+	if (!/^%%[\s>]*(?:[-*+]|\d+[.)]) +\[.\]/u.test(lines[startIndex])) {
+		return null;
+	}
+	for (let index = startIndex; index < lines.length; index++) {
+		// The sub-items of a task end at the first empty line.
+		if (lines[index].trim() === "") return null;
+		if (lines[index].trimEnd().endsWith("%%")) return index;
+	}
 	return null;
 }
 

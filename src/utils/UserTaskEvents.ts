@@ -16,7 +16,8 @@ import {
 	isTaskNotePresentInTags,
 	updateFrontmatterInMarkdownFile,
 } from "./taskNote/TaskNoteUtils";
-import { updateTaskInFile } from "./taskLine/TaskLineUtils";
+import { isTaskRecurring, updateTaskInFile } from "./taskLine/TaskLineUtils";
+import { toggleRecurringTask } from "./taskLine/TaskItemEventHandlers";
 import { eventEmitter } from "src/services/EventEmitter";
 import {
 	sanitizeDueDate,
@@ -236,16 +237,31 @@ export const updateTaskItemStatus = async (
 		}
 	}
 
+	const isThisTaskNote = isTaskNotePresentInTags(
+		plugin.settings.data.globalSettings.taskNoteIdentifierTag,
+		taskOld.tags,
+	);
+	const wasDone =
+		plugin.settings.data.globalSettings.customStatuses.find(
+			(status) => status.symbol === taskOld.status,
+		)?.type === statusTypeNames.DONE;
+	if (
+		statusType === statusTypeNames.DONE &&
+		!wasDone &&
+		!isThisTaskNote &&
+		isTaskRecurring(taskOld.title)
+	) {
+		// Same way as a click on the checkbox, so that the next occurrence is created.
+		toggleRecurringTask(plugin, taskOld, taskUpdated.title);
+		return;
+	}
+
 	let eventData: UpdateTaskEventData = {
 		taskID: taskOld.id,
 		state: true,
 	};
 	eventEmitter.emit("UPDATE_TASK", eventData);
 
-	const isThisTaskNote = isTaskNotePresentInTags(
-		plugin.settings.data.globalSettings.taskNoteIdentifierTag,
-		taskOld.tags,
-	);
 	if (isThisTaskNote) {
 		updateFrontmatterInMarkdownFile(plugin, newTask).then(() => {
 			sleep(1000).then(() => {

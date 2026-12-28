@@ -145,7 +145,7 @@ test("ticking a sub-item changes this line only", async () => {
 	}
 });
 
-test("of two identical sub-items the ticked one changes", { todo: "BUG TB-11: the line is searched by its text, so all or none are changed" }, async () => {
+test("of two identical sub-items the ticked one changes", async () => {
 	for (const index of [0, 1]) {
 		const t = await start(PROPERTIES, "## A\n- [ ] Call\n## B\n- [ ] Call\n");
 		await tick(t, index);

@@ -7,7 +7,7 @@ import {
 	getStatusNameFromStatusSymbol,
 	updateFrontmatterInMarkdownFile,
 } from "./TaskNoteUtils";
-import { checkboxStateSwitcher } from "../CheckBoxUtils";
+import { checkboxStateSwitcher, isTaskLine } from "../CheckBoxUtils";
 import {
 	readDataOfVaultFile,
 	writeDataToVaultFile,
@@ -190,37 +190,39 @@ export const handleTaskNoteBodyChange = async (
 		);
 		if (fileContent == null) return;
 
-		// Find the line representing the old task and the updated task
-		// Find all lines between oldTask.body and updatedTask.body that are different
 		const oldBodyLines = Array.isArray(oldTask.body) ? oldTask.body : [];
 		const newBodyLines = Array.isArray(updatedTask.body)
 			? updatedTask.body
 			: [];
 
-		// Find differing lines (simple diff)
-		const oldLinesWhichAreModified: string[] = [];
-		const maxLen = Math.max(oldBodyLines.length, newBodyLines.length);
-		for (let i = 0; i < maxLen; i++) {
-			if (oldBodyLines[i] !== newBodyLines[i]) {
-				oldLinesWhichAreModified.push(oldBodyLines[i]);
-			}
-		}
+		// The body of a task note consists of all task lines behind the frontmatter, see VaultScanner.
+		const frontmatter =
+			fileContent.match(/^---[\s\S]*?---\n?/)?.[0] ?? "";
+		const lines = fileContent.slice(frontmatter.length).split("\n");
+		const taskLineIndexes = lines.flatMap((line, index) =>
+			isTaskLine(line) ? [index] : [],
+		);
 
-		// Split content into lines and replace the old line with the new line
-		const lines = fileContent.split("\n");
-		const updatedLines = lines.map((line: string) => {
-			for (const oldLine of oldLinesWhichAreModified) {
-				const index = oldBodyLines.indexOf(oldLine);
-				const newLine = index !== -1 ? newBodyLines[index] : "";
-				return line.trim() === oldLine.trim() ? newLine : line;
+		oldBodyLines.forEach((oldLine, i) => {
+			const newLine = newBodyLines[i];
+			if (newLine === undefined || newLine === oldLine) return;
+
+			const isOldLine = (index: number) =>
+				lines[index]?.trim() === oldLine.trim();
+			let index = taskLineIndexes[i];
+			if (!isOldLine(index)) {
+				// The note has been changed meanwhile, so only go by the text if there is no doubt which line is meant.
+				const candidates = taskLineIndexes.filter(isOldLine);
+				if (candidates.length !== 1) return;
+				index = candidates[0];
 			}
-			return line;
+			lines[index] = newLine;
 		});
 
 		await writeDataToVaultFile(
 			plugin,
 			updatedTask.filePath,
-			updatedLines.join("\n"),
+			frontmatter + lines.join("\n"),
 		).then(() => {
 			// This is required to rescan the updated file and refresh the board.
 			sleep(1000).then(() => {

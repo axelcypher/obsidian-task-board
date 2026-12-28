@@ -31,7 +31,6 @@ import { CommunityPlugins } from "src/services/CommunityPlugins";
 export const handleCheckboxChange = (plugin: TaskBoard, task: taskItem) => {
 	// const task = tasks.filter(t => t.id !== task.id);
 	// setTasks(updatedTasks); // This two lines were not required at all since, anyways the `writeDataToVaultFile` is running and sending and refresh emit signal.
-	const tasksPlugin = new TasksPluginApi(plugin);
 	const globalSettings = plugin.settings.data.globalSettings;
 
 	if (!isTaskRecurring(task.title)) {
@@ -126,33 +125,49 @@ export const handleCheckboxChange = (plugin: TaskBoard, task: taskItem) => {
 		// 	);
 		// }
 	} else {
-		if (tasksPlugin.isTasksPluginEnabled()) {
-			useTasksPluginToUpdateInFile(plugin, tasksPlugin, task)
-				.then(() => {
-					plugin.realTimeScanner.processAllUpdatedFiles(
-						task.filePath,
-						task.legacyId,
-					);
+		toggleRecurringTask(plugin, task);
+	}
+};
 
-					// NOTE : This is not necessary any more as I am scanning the file after it has been updated.
-					// 	// Move from Pending to Completed
-					// 	moveFromPendingToCompleted(plugin, taskWithUpdatedStatus);
-				})
-				.catch((err) => {
-					bugReporterManagerInsatance.addToLogs(
-						152,
-						String(err),
-						"TaskItemEventHandlers.ts/handleCheckboxChange",
-					);
-				});
-		} else {
-			bugReporterManagerInsatance.showNotice(
-				45,
-				"Task Board do not support recurring tasks yet. Tasks plugin is required to work with recurring inline-tasks. No changes has been made.",
-				`Tasks plugin installed and enabled: ${tasksPlugin.isTasksPluginEnabled()}`,
-				"TaskItemUtils.ts/useTasksPluginToUpdateInFile",
-			);
-		}
+/**
+ * Toggles a recurring task with the Tasks plugin, which also creates its next occurrence.
+ * Without the Tasks plugin nothing is changed, because the next occurrence would be lost.
+ * @param plugin - Taskboard plugin instance
+ * @param task - TaskItem as it stands in the file
+ * @param title - The task line to toggle, if other properties are to be changed at the same time
+ */
+export const toggleRecurringTask = (
+	plugin: TaskBoard,
+	task: taskItem,
+	title: string = task.title,
+) => {
+	const tasksPlugin = new TasksPluginApi(plugin);
+	if (tasksPlugin.isTasksPluginEnabled()) {
+		useTasksPluginToUpdateInFile(plugin, tasksPlugin, task, title)
+			.then(() => {
+				plugin.realTimeScanner.processAllUpdatedFiles(
+					task.filePath,
+					task.legacyId,
+				);
+
+				// NOTE : This is not necessary any more as I am scanning the file after it has been updated.
+				// 	// Move from Pending to Completed
+				// 	moveFromPendingToCompleted(plugin, taskWithUpdatedStatus);
+			})
+			.catch((err) => {
+				bugReporterManagerInsatance.addToLogs(
+					152,
+					String(err),
+					"TaskItemEventHandlers.ts/toggleRecurringTask",
+				);
+			});
+	} else {
+		bugReporterManagerInsatance.showNotice(
+			45,
+			"Task Board do not support recurring tasks yet. Tasks plugin is required to work with recurring inline-tasks. No changes has been made.",
+			`Tasks plugin installed and enabled: ${tasksPlugin.isTasksPluginEnabled()}`,
+			"TaskItemUtils.ts/useTasksPluginToUpdateInFile",
+		);
 	}
 };
 
