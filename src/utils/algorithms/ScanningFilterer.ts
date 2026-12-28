@@ -5,6 +5,7 @@ import { taskItem } from "src/interfaces/TaskItem";
 import { isTaskCompleted, isTaskLine } from "../CheckBoxUtils";
 import { extractFrontmatterFromFile } from "../taskNote/FrontmatterOperations";
 import { getTaskFromId } from "../TaskItemUtils";
+import { normalizeFolderEntry } from "./BoardFolderFilter";
 import { bugReporterManagerInsatance } from "src/managers/BugReporter";
 
 /**
@@ -64,26 +65,24 @@ export function checkFrontMatterFilters(
 	const frontmatter = extractFrontmatterFromFile(plugin, file);
 
 	if (!frontmatter) {
-		return; // No front matter found
+		// No front matter found, so it cannot be what "Only scan this" asks for.
+		return scanFilters.frontmatter.polarity === 1
+			? [false, false]
+			: undefined;
 	}
-	const frontMatterInFilters = Object.keys(frontmatter).some((key) => {
-		const filterString = scanFilters.frontmatter.values.find(
-			(filter: string) => filter.includes(`"${key}":`),
-		);
-		if (filterString) {
-			const valueMatch = filterString.match(/"[^"]+":\s*([^,\]]+)/);
-			if (valueMatch) {
+	const frontMatterInFilters = Object.keys(frontmatter).some((key) =>
+		scanFilters.frontmatter.values
+			.filter((filter: string) => filter.includes(`"${key}":`))
+			.some((filter: string) => {
+				const valueMatch = filter.match(/"[^"]+":\s*([^,\]]+)/);
+				if (!valueMatch) return false;
 				const filterValue = valueMatch[1].trim();
-				const frontmatterValue = frontmatter[key];
-				if (Array.isArray(frontmatterValue)) {
-					return frontmatterValue.includes(filterValue); // Check if the filterValue is in the list
-				} else {
-					return frontmatterValue === filterValue; // Check if the frontmatter value matches the filter value
-				}
-			}
-		}
-		return false;
-	});
+				// Numbers and checkboxes are not stored as text, but the filter always is one.
+				return [frontmatter[key]]
+					.flat()
+					.some((value) => String(value) === filterValue);
+			}),
+	);
 	if (frontMatterInFilters && scanFilters.frontmatter.polarity === 1) {
 		return [true, true];
 	} else if (frontMatterInFilters && scanFilters.frontmatter.polarity === 2) {
@@ -134,9 +133,10 @@ export function checkFolderFilters(
 				}
 			} else {
 				// Check if parentFolder is exactly the filter OR is a subfolder of the filter
+				const folder = normalizeFolderEntry(filter);
 				return (
-					parentFolder === filter ||
-					parentFolder.startsWith(filter + "/")
+					folder !== "" &&
+					normalizeFolderEntry(parentFolder).startsWith(folder)
 				);
 			}
 		});

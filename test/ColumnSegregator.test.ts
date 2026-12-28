@@ -120,13 +120,13 @@ test("an own date format works in dated columns", async () => {
 
 const FOREIGN_DATES = "- [ ] A 📅 31/12/2026\n- [ ] B 📅 05/03/2026\n- [ ] C 📅 04/05/2026\n";
 
-test("an own date format works in column filters", { todo: "BUG TB-27: the filter is called without the date format, 05/03/2026 is read as 3 May" }, async () => {
+test("an own date format works in column filters", async () => {
 	const t = await startPlugin({ "a.md": FOREIGN_DATES }, { configure: (s) => (s.dateFormat = "dd/MM/yyyy") });
 	const filters = { rootCondition: "all", filterGroups: [{ id: "g", groupCondition: "all", filters: [{ id: "f", property: "due", condition: "before", value: "2026-04-01" }] }] };
 	assert.deepEqual(shown(t, { colType: "allPending", filters }), ["B"]);
 });
 
-test("an own date format works for sorting", { todo: "BUG TB-27: the sorting does not know the date format, 05/03/2026 is read as 3 May" }, async () => {
+test("an own date format works for sorting", async () => {
 	const t = await startPlugin({ "a.md": FOREIGN_DATES }, { configure: (s) => (s.dateFormat = "dd/MM/yyyy") });
 	assert.deepEqual(shown(t, { colType: "allPending", sortCriteria: [{ criteria: "dueDate", order: "asc", priority: 1 }] }), ["B", "C", "A"]);
 });
@@ -145,7 +145,7 @@ test("the manual order is kept and new tasks come first", async () => {
 	assert.deepEqual(shown(t, column), ["B", "C", "A"]);
 });
 
-test("a task that is gone does not hide the next one", { todo: "BUG TB-28: ids are removed from the list while it is read, so the next task is skipped until the board is drawn again" }, async () => {
+test("a task that is gone does not hide the next one", async () => {
 	const { t, column } = await manualColumn({ "a.md": "- [ ] A\n", "b.md": "- [ ] B\n" }, ["A", "B"]);
 	await t.vault.modify(t.vault.getFileByPath("a.md")!, "- [ ] A changed\n");
 	t.app.workspaceHandlers.get("active-leaf-change")!();
@@ -153,7 +153,7 @@ test("a task that is gone does not hide the next one", { todo: "BUG TB-28: ids a
 	assert.deepEqual(shown(t, column).sort(), ["A", "B"]);
 });
 
-test("moving a card changes no other column of the default boards", { todo: "BUG TB-32: \"Completed\" of the status based board has the number of \"In Review\" and replaces it" }, async () => {
+test("moving a card changes no other column of the default boards", async () => {
 	for (const [boardIndex, { columns }] of DEFAULT_BOARDS.entries()) {
 		for (const [position, column] of columns.entries()) {
 			const t = await startPlugin({ "a.md": "- [ ] A\n" });
@@ -164,4 +164,16 @@ test("moving a card changes no other column of the default boards", { todo: "BUG
 			assert.deepEqual(names(), before, column.name);
 		}
 	}
+});
+
+test("boards that already contain the doubled column number keep all columns", async () => {
+	const t = await startPlugin({ "a.md": "- [x] A\n" });
+	const board = t.plugin.settings.data.boardConfigs[2];
+	const review = board.columns.find((entry: any) => entry.name === "In Review");
+	const completed = board.columns.find((entry: any) => entry.name === "Completed");
+	completed.index = review.index;
+	src.dragDrop.handleTasksOrderChange(t.plugin, { task: t.task("A"), currentBoardIndex: 2 }, { ...completed, sortCriteria: MANUAL }, 0);
+	assert.deepEqual(board.columns.map((entry: any) => entry.name), ["Backlogs", "Ready to start", "In Progress", "In Review", "Completed", "Cancelled"]);
+	assert.deepEqual(shown(t, board.columns[4], 2), ["A"]);
+	assert.equal(review.tasksIdManualOrder, undefined);
 });

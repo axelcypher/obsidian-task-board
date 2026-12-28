@@ -376,7 +376,7 @@ export const DEFAULT_SETTINGS: PluginDataJson = {
 					},
 					{
 						id: 1851955526,
-						index: 4,
+						index: 5,
 						colType: colTypeNames.completed,
 						active: true,
 						collapsed: false,

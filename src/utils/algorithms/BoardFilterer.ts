@@ -8,7 +8,7 @@ import {
 	Filter,
 } from "src/interfaces/BoardConfigs";
 import { getAllTaskTags } from "../TaskItemUtils";
-import { compareAsc } from "date-fns";
+import { compareAsc, startOfDay } from "date-fns";
 import { DEFAULT_DATE_FORMAT } from "src/interfaces/Constants";
 import { robustDateParser } from "../DateTimeCalculations";
 
@@ -129,10 +129,8 @@ function evaluateFilter(
 	// Evaluate based on condition
 	switch (condition) {
 		case "isNotEmpty":
-			if (Array.isArray(taskValue && taskValue.length > 0)) return true;
-			else if (taskValue && taskValue !== "") return true;
-			else if (taskValue) return true;
-			else return false;
+			if (Array.isArray(taskValue)) return taskValue.length > 0;
+			return !!taskValue;
 
 		// return (
 		// 	taskValue !== "" ||
@@ -149,10 +147,10 @@ function evaluateFilter(
 			);
 		case "equals":
 		case "is":
-			return taskValue === value;
+			return isSameValue(taskValue, value, property, dateFormat);
 		case "notEquals":
 		case "isNot":
-			return taskValue !== value;
+			return !isSameValue(taskValue, value, property, dateFormat);
 		case "contains":
 			if (typeof taskValue === "string") {
 				return taskValue
@@ -210,13 +208,13 @@ function evaluateFilter(
 		case "<=":
 			return Number(taskValue) <= Number(value);
 		case "before":
-			return compareDates(taskValue, value, dateFormat) < 0;
+			return matchesOrder(taskValue, value, property, dateFormat, (order) => order < 0);
 		case "after":
-			return compareDates(taskValue, value, dateFormat) > 0;
+			return matchesOrder(taskValue, value, property, dateFormat, (order) => order > 0);
 		case "onOrBefore":
-			return compareDates(taskValue, value, dateFormat) <= 0;
+			return matchesOrder(taskValue, value, property, dateFormat, (order) => order <= 0);
 		case "onOrAfter":
-			return compareDates(taskValue, value, dateFormat) >= 0;
+			return matchesOrder(taskValue, value, property, dateFormat, (order) => order >= 0);
 		case "hasTag":
 			if (Array.isArray(taskValue)) {
 				return taskValue.some(
@@ -249,6 +247,8 @@ function getTaskPropertyValue(task: taskItem, property: string): any {
 			return getFormattedTaskContentSync(task);
 		case "title":
 			return task.title || "";
+		case "id":
+			return task.legacyId || task.id || "";
 		case "body":
 		case "description":
 			return task.body.join("\n") || "";
@@ -305,28 +305,84 @@ function getTaskPropertyValue(task: taskItem, property: string): any {
 	}
 }
 
+/** Properties of which only the day counts, as the dialog only offers a date for them. */
+const DATE_PROPERTIES = [
+	"createdDate",
+	"created",
+	"dueDate",
+	"due",
+	"startDate",
+	"start",
+	"scheduledDate",
+	"scheduled",
+	"completion",
+	"completedDate",
+	"done",
+	"cancelled",
+	"cancelledDate",
+];
+
+/** Reads the day of a date. The value of the filter is always `yyyy-MM-dd`, the one of the task has the user's format. */
+function parseDay(value: string, dateFormat: string): Date | null {
+	const isoDay = value.trim().match(/^\d{4}-\d{2}-\d{2}(?!\d)/)?.[0];
+	const day = isoDay
+		? robustDateParser(isoDay, "yyyy-MM-dd")
+		: robustDateParser(
+				/[ T]/.test(dateFormat) ? value : value.split(/[ T]/)[0],
+				dateFormat,
+			);
+	return day && startOfDay(day);
+}
+
 /**
- * Compares two dates using robust parsing
- * Handles multiple date formats automatically
- * @returns -1 if date1 < date2, 0 if equal, 1 if date1 > date2
+ * Compares a value of the task with the one of the filter: times as text, dates by their day.
+ * @returns negative, 0 or positive like compareAsc, or null if one of the values is missing or cannot be read
  */
-function compareDates(date1: any, date2: any, dateFormat: string): number {
-	if (!date1 || !date2) {
-		return 0;
+function compareTimeValues(
+	taskValue: any,
+	value: any,
+	property: string,
+	dateFormat: string,
+): number | null {
+	if (!taskValue || !value) return null;
+
+	if (property === "startTime") {
+		return String(taskValue)
+			.padStart(5, "0")
+			.localeCompare(String(value).padStart(5, "0"));
 	}
 
-	// Use robust parser for both dates
-	const parsedDate1 = robustDateParser(String(date1), dateFormat);
-	const parsedDate2 = robustDateParser(String(date2), dateFormat);
+	const parseValue = DATE_PROPERTIES.includes(property)
+		? parseDay
+		: robustDateParser;
+	const taskDate = parseValue(String(taskValue), dateFormat);
+	const filterDate = parseValue(String(value), dateFormat);
+	return taskDate && filterDate ? compareAsc(taskDate, filterDate) : null;
+}
 
-	// If either date is invalid, return 0
-	if (!parsedDate1 || !parsedDate2) {
-		return 0;
-	}
+/** A task without a date or time is neither before nor after one. */
+function matchesOrder(
+	taskValue: any,
+	value: any,
+	property: string,
+	dateFormat: string,
+	isMatch: (order: number) => boolean,
+): boolean {
+	const order = compareTimeValues(taskValue, value, property, dateFormat);
+	return order !== null && isMatch(order);
+}
 
-	// Compare dates
-	const comparison = compareAsc(parsedDate1, parsedDate2);
-	return comparison;
+function isSameValue(
+	taskValue: any,
+	value: any,
+	property: string,
+	dateFormat: string,
+): boolean {
+	if (taskValue === value) return true;
+	return (
+		(DATE_PROPERTIES.includes(property) || property === "startTime") &&
+		compareTimeValues(taskValue, value, property, dateFormat) === 0
+	);
 }
 
 /**

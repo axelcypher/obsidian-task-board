@@ -20,6 +20,7 @@ import { taskCardStyleNames } from 'src/interfaces/GlobalSettings';
 import TaskItemV2 from './TaskItemV2';
 import { AlertOctagon, EllipsisVertical, MenuIcon } from 'lucide-react';
 import { bugReporterManagerInsatance } from 'src/managers/BugReporter';
+import { findColumnIndex } from 'src/utils/algorithms/ColumnSegregator';
 
 type CustomCSSProperties = CSSProperties & {
 	'--task-board-column-width': string;
@@ -230,11 +231,7 @@ const LazyColumn: React.FC<LazyColumnProps> = ({
 		const boardIndex = activeBoardData.index;
 
 		if (boardIndex !== -1) {
-			// NOTE : This extra thing we need to do because, the columnData.index is stored starting with 1 and not 0. Hence, I we will need to subtract 1 from it.
-			// const columnIndex = plugin.settings.data.boardConfigs[boardIndex].columns.findIndex(
-			// 	(col: ColumnData) => col.id === columnData.id
-			// );
-			const columnIndex = columnData.index - 1;
+			const columnIndex = findColumnIndex(plugin.settings.data.boardConfigs[boardIndex].columns, columnData);
 
 			if (columnIndex !== -1) {
 				plugin.settings.data.boardConfigs[boardIndex].columns[columnIndex].minimized = !plugin.settings.data.boardConfigs[boardIndex].columns[columnIndex].minimized;
@@ -313,11 +310,7 @@ const LazyColumn: React.FC<LazyColumnProps> = ({
 					// 	(board: Board) => board.name === activeBoardData.name
 					// );
 					const boardIndex = activeBoardData.index;
-					// NOTE : This extra thing we need to do because, the columnData.index is stored starting with 1 and not 0. Hence, I we will need to subtract 1 from it.
-					// const columnIndex = plugin.settings.data.boardConfigs[boardIndex].columns.findIndex(
-					// 	(col: ColumnData) => col.id === columnData.id
-					// );
-					const columnIndex = columnData.index - 1;
+					const columnIndex = findColumnIndex(plugin.settings.data.boardConfigs[boardIndex].columns, columnData);
 
 					if (Platform.isMobile || Platform.isMacOS || boardWin !== plugin.app.workspace.containerEl.win) {
 						// On mobile/macOS, or when the board is in a popout window, open a modal instead of the popover
@@ -403,11 +396,7 @@ const LazyColumn: React.FC<LazyColumnProps> = ({
 				const boardIndex = activeBoardData.index;
 
 				if (boardIndex !== -1) {
-					// NOTE : This extra thing we need to do because, the columnData.index is stored starting with 1 and not 0. Hence, I we will need to subtract 1 from it.
-					// const columnIndex = plugin.settings.data.boardConfigs[boardIndex].columns.findIndex(
-					// 	(col: ColumnData) => col.id === columnData.id
-					// );
-					const columnIndex = columnData.index - 1;
+					const columnIndex = findColumnIndex(plugin.settings.data.boardConfigs[boardIndex].columns, columnData);
 
 					if (columnIndex !== -1) {
 						// Set the active property to false
@@ -453,7 +442,7 @@ const LazyColumn: React.FC<LazyColumnProps> = ({
 				item.onClick(async () => {
 					const boardIndex = activeBoardData.index;
 					if (boardIndex !== -1) {
-						const columnIndex = columnData.index - 1;
+						const columnIndex = findColumnIndex(plugin.settings.data.boardConfigs[boardIndex].columns, columnData);
 						if (columnIndex !== -1) {
 							plugin.settings.data.boardConfigs[boardIndex].columns[columnIndex].swimlaneEnabled = !isSwimlaneEnabled;
 							await plugin.saveSettings();

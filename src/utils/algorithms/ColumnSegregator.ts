@@ -14,6 +14,19 @@ import { DEFAULT_DATE_FORMAT } from "src/interfaces/Constants";
 import { robustDateParser } from "../DateTimeCalculations";
 
 /**
+ * Position of a column in its board. The `id` counts, because in existing boards made from the "Status Based Workflow"
+ * template two columns have the same `index`. The latter is only used for a column without an `id`.
+ * @returns -1 if the board has no such column
+ */
+export const findColumnIndex = (
+	columns: ColumnData[],
+	column: ColumnData,
+): number =>
+	column.id
+		? columns.findIndex(({ id }) => id === column.id)
+		: column.index - 1;
+
+/**
  * Segregates tasks into columns based on column configurations and then filters the tasks based on the advanced column filters configs. And then sorts the tasks within the particular column based on the sorting criteria.
  *
  * @param {PluginDataJson} settings - The plugin settings object.
@@ -308,7 +321,11 @@ export const columnSegregator = (
 	 * -------------------------------------------------------------
 	 */
 	if (columnData?.filters && columnData.filters.filterGroups) {
-		tasksToDisplay = advancedFilterer(tasksToDisplay, columnData.filters);
+		tasksToDisplay = advancedFilterer(
+			tasksToDisplay,
+			columnData.filters,
+			settings.data.globalSettings.dateFormat,
+		);
 	}
 
 	/**
@@ -341,30 +358,29 @@ export const columnSegregator = (
 				];
 			}
 
-			let newTasksIdManualOrder = columnData.tasksIdManualOrder;
-			let currentBoardData = settings.data.boardConfigs[activeBoardIndex];
-
-			let didTasksIdManualOrderChange = false;
-			// Build sorted list based on manual order
+			// Build sorted list based on manual order, without the tasks that are no longer in this column
 			const idToTask = new Map(tasksToDisplay.map((t) => [t.id, t]));
-			const sorted: taskItem[] = [];
-			for (const id of columnData.tasksIdManualOrder) {
-				const task = idToTask.get(id);
-				if (task) {
-					sorted.push(task);
-				} else {
-					newTasksIdManualOrder.splice(
-						newTasksIdManualOrder.indexOf(id),
-						1,
-					);
-					didTasksIdManualOrderChange = true;
-				}
-			}
+			const newTasksIdManualOrder = columnData.tasksIdManualOrder.filter(
+				(id) => idToTask.has(id),
+			);
+			const didTasksIdManualOrderChange =
+				newTasksIdManualOrder.length !==
+				columnData.tasksIdManualOrder.length;
+			const sorted = newTasksIdManualOrder.map(
+				(id) => idToTask.get(id) as taskItem,
+			);
 
 			// Update the newTasksIdManualOrder inside board data.
-			// columnData.tasksIdManualOrder = newTasksIdManualOrder;
-			currentBoardData.columns[columnData.index - 1].tasksIdManualOrder =
-				newTasksIdManualOrder;
+			columnData.tasksIdManualOrder = newTasksIdManualOrder;
+			const currentBoardData = settings.data.boardConfigs[activeBoardIndex];
+			const columnIndex = findColumnIndex(
+				currentBoardData.columns,
+				columnData,
+			);
+			if (columnIndex !== -1) {
+				currentBoardData.columns[columnIndex].tasksIdManualOrder =
+					newTasksIdManualOrder;
+			}
 
 			if (onBoardDataChange && didTasksIdManualOrderChange) {
 				onBoardDataChange(currentBoardData);
@@ -377,6 +393,8 @@ export const columnSegregator = (
 				settings.data.globalSettings.defaultStartTime,
 				tasksToDisplay,
 				columnData.sortCriteria,
+				settings.data.globalSettings.dateFormat,
+				settings.data.globalSettings.dateTimeFormat,
 			);
 		}
 	}
