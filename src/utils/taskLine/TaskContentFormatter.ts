@@ -111,7 +111,8 @@ export const addIdToTaskContent = async (
 	formattedTaskContent: string,
 	forcefullyAddId?: boolean,
 ): Promise<{ formattedTaskContent: string; newId: string | undefined }> => {
-	const taskId = extractTaskId(formattedTaskContent);
+	// Only the line of the task itself, a sub-item may have its own id.
+	const taskId = extractTaskId(formattedTaskContent.split("\n")[0]);
 	let newId = taskId?.[1];
 	if (
 		(taskId === null &&

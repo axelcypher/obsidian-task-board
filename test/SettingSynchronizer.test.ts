@@ -57,7 +57,7 @@ test("own statuses survive an update", async () => {
 	assert.deepEqual(stored(t).data.globalSettings.customStatuses.at(-1), WAITING);
 });
 
-test("the limits of dated columns from before 1.5.0 are taken over", { todo: "BUG TB-35: they are reset to 0, so every such column shows only today" }, async () => {
+test("the limits of dated columns from before 1.5.0 are taken over", async () => {
 	const data = oldSettings(({ boardConfigs }) => {
 		for (const column of boardConfigs[0].columns.filter((entry: any) => entry.datedBasedColumn)) {
 			column.range = { tag: "", rangedata: { from: column.datedBasedColumn.from, to: column.datedBasedColumn.to } };

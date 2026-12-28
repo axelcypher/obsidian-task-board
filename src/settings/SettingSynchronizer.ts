@@ -66,8 +66,14 @@ export function migrateSettings(defaults: any, settings: any): PluginDataJson {
 								dateType:
 									column.datedBasedColumn?.dateType ??
 									defaults.universalDate,
-								from: column.datedBasedColumn?.from || 0,
-								to: column.datedBasedColumn?.to || 0,
+								from:
+									column.datedBasedColumn?.from ||
+									column.range?.rangedata?.from ||
+									0,
+								to:
+									column.datedBasedColumn?.to ||
+									column.range?.rangedata?.to ||
+									0,
 							};
 							delete column.range;
 						}

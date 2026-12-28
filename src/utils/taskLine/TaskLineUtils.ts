@@ -5,10 +5,7 @@ import {
 	getFormattedTaskContent,
 } from "./TaskContentFormatter";
 import { taskItem } from "src/interfaces/TaskItem";
-import {
-	readDataOfVaultFile,
-	writeDataToVaultFile,
-} from "../MarkdownFileOperations";
+import { changeDataOfVaultFile } from "../MarkdownFileOperations";
 
 import { normalizePath, Notice } from "obsidian";
 import TaskBoard from "main";
@@ -85,32 +82,20 @@ export const addTaskInNote = async (
 		if (completeTask === "")
 			throw "getSanitizedTaskContent returned empty string";
 
-		// Read the file content
-		const fileContent = await readDataOfVaultFile(plugin, filePath, true);
-		if (fileContent == null) return;
-
-		let newContent = fileContent;
-
-		if (editorActive) {
-			// Split file content into an array of lines
-			const fileLines = fileContent.split("\n");
-			if (cursorPosition && cursorPosition.line > 0) {
-				// Insert the new task at the cursor line position
-				fileLines.splice(cursorPosition.line, 0, completeTask);
-				// Join the lines back into a single string
-				newContent = fileLines.join("\n");
-			} else {
-				newContent = fileContent.concat("\n\n", completeTask);
-			}
-
-			// Write the updated content back to the file
-			await writeDataToVaultFile(plugin, filePath, newContent);
-		} else {
-			// Join the lines back into a single string
-			newContent = fileContent.concat("\n\n", completeTask);
-			await writeDataToVaultFile(plugin, filePath, newContent);
-		}
-		cursorPosition = undefined;
+		const added = await changeDataOfVaultFile(
+			plugin,
+			filePath,
+			(fileContent) => {
+				if (editorActive && cursorPosition && cursorPosition.line > 0) {
+					// Insert the new task at the cursor line position
+					const fileLines = fileContent.split("\n");
+					fileLines.splice(cursorPosition.line, 0, completeTask);
+					return fileLines.join("\n");
+				}
+				return fileContent.concat("\n\n", completeTask);
+			},
+		);
+		if (!added) return;
 		return newId;
 	} catch (error) {
 		bugReporterManagerInsatance.showNotice(
@@ -563,22 +548,12 @@ export const archiveTask = async (
 				await plugin.app.vault.create(archivedFilePath, "");
 			}
 
-			// Read the content of the file where archived tasks will be stored
-			const archivedFileContent = await readDataOfVaultFile(
-				plugin,
-				archivedFilePath,
-				true
-			);
-			if (archivedFileContent == null) return;
-
 			// Add the task to the top of the archived file content
-			const newArchivedContent = `> Archived at ${new Date().toLocaleString()}\n${oldTaskContent}\n\n${archivedFileContent}`;
-
-			// Write the updated content back to the archived file
-			const archived = await writeDataToVaultFile(
+			const archived = await changeDataOfVaultFile(
 				plugin,
 				archivedFilePath,
-				newArchivedContent,
+				(archivedFileContent) =>
+					`> Archived at ${new Date().toLocaleString()}\n${oldTaskContent}\n\n${archivedFileContent}`,
 			);
 			if (!archived) return;
 
@@ -644,6 +619,25 @@ export const archiveTask = async (
 	}
 };
 
+interface FinishedChange {
+	startLine: number;
+	oldTaskContent: string;
+	newTaskContent: string;
+	/** How many lines the note has more or less than before. */
+	addedLines: number;
+}
+
+/** Changes of a note that overlap in time. They all start from the same scan, so each one moves the lines of the next. */
+const runningChanges = new Map<
+	string,
+	{
+		running: number;
+		finished: FinishedChange[];
+		/** Resolves when the last change of the note is written, the next one waits for it. */
+		queue: Promise<unknown>;
+	}
+>();
+
 /**
  * Replaces an old task in a file with new task content.
  *
@@ -675,30 +669,134 @@ export const replaceOldTaskWithNewTask = async (
 	// 	oldTaskContent
 	// );
 
+	const changes = runningChanges.get(filePath) ?? {
+		running: 0,
+		finished: [],
+		queue: Promise.resolve(),
+	};
+	runningChanges.set(filePath, changes);
+	changes.running++;
+	const finishedBefore = changes.finished.length;
+
 	try {
-		// Step 1: Read the file content
-		const fileContent = await readDataOfVaultFile(plugin, filePath, true);
-		if (fileContent == null) return false;
+		let isTaskFound = true;
+		let startLineText: string | undefined;
+		let contentToAskFor: string | undefined;
+		let ownChange: FinishedChange | undefined;
 
-		const lines = fileContent.split("\n");
+		const change = (fileContent: string): string => {
+			const lines = fileContent.split("\n");
+			const finishedMeanwhile = changes.finished.slice(finishedBefore);
 
-		const { startLine, endLine } = oldTask.taskLocation;
+			// Step 1: Take over what other changes have done to this note since this one was started
+			const sameTask = finishedMeanwhile.filter(
+				(change) => change.startLine === oldTask.taskLocation.startLine,
+			);
+			if (
+				sameTask.some(
+					(change) =>
+						change.oldTaskContent === oldTaskContent &&
+						change.newTaskContent === newTaskContent,
+				)
+			)
+				return fileContent; // The same change twice, e.g. a double click
 
-		// Step 2: Check that the starting line is a task checkbox line
-		const startLineText = lines[startLine - 1];
-		if (
-			!startLineText
-				.trim()
-				.startsWith(oldTask.title.trim().substring(0, 5))
-		) {
-			// console.log(
-			// 	"\n\nOldTask location :",
-			// 	oldTask.taskLocation,
-			// 	"\n\nNewTask location :",
-			// 	newTask.taskLocation,
-			// 	"\n\nLine in the file at the oldTask.startLine: ",
-			// 	startLineText
-			// );
+			const movedLines = finishedMeanwhile
+				.filter(
+					(change) =>
+						change.startLine < oldTask.taskLocation.startLine,
+				)
+				.reduce((sum, change) => sum + change.addedLines, 0);
+			const startLine = oldTask.taskLocation.startLine + movedLines;
+			const endLine = oldTask.taskLocation.endLine + movedLines;
+
+			// Step 2: Check that the starting line is a task checkbox line
+			startLineText = lines[startLine - 1];
+			if (
+				sameTask.length > 0 ||
+				!startLineText
+					?.trim()
+					.startsWith(oldTask.title.trim().substring(0, 5))
+			) {
+				isTaskFound = false;
+				return fileContent;
+			}
+
+			// Step 3: Extract the old task content from file. Always whole lines: their length may have changed since the last scan.
+			const before = lines.slice(0, startLine - 1).join("\n");
+			const oldTaskLines = lines.slice(startLine - 1, endLine);
+			const oldTaskContentFromFile = oldTaskLines.join("\n");
+			const after = lines
+				.slice(endLine)
+				.map((line) => `\n${line}`)
+				.join("");
+
+			const isFirstLine = startLine === 1;
+			const joinFinalNoteContent = (
+				before: string,
+				newTaskContent: string,
+				after: string,
+			) => {
+				if (newTaskContent.trim() === "") {
+					const rest = after
+						? after.endsWith(`\n`)
+							? after
+							: `${after}\n`
+						: "\n";
+					// Without a line in front the line break belongs to the removed task.
+					return isFirstLine ? rest.slice(1) : `${before}${rest}`;
+				}
+
+				return `${isFirstLine ? "" : `${before}\n`}${newTaskContent}${
+					after
+						? newTaskContent.endsWith("\n") || after.startsWith("\n")
+							? after
+							: `\n${after}`
+						: newTaskContent.endsWith("\n")
+							? ""
+							: `\n`
+				}`;
+			};
+
+			// Step 4: Match with oldTaskContent. Differences in spaces only are safe to replace.
+			// If the safeguard feature has been disabled by the user, the content is replaced without asking.
+			if (
+				oldTaskContentFromFile !== oldTaskContent &&
+				!isTheContentDiffAreOnlySpaces_V2(
+					oldTaskContent,
+					oldTaskContentFromFile,
+				) &&
+				plugin.settings.data.globalSettings.safeGuardFeature
+			) {
+				contentToAskFor = oldTaskContentFromFile;
+				return fileContent;
+			}
+
+			ownChange = {
+				startLine: oldTask.taskLocation.startLine,
+				oldTaskContent,
+				newTaskContent,
+				addedLines:
+					(newTaskContent.trim() === ""
+						? 0
+						: newTaskContent.split("\n").length) -
+					oldTaskLines.length,
+			};
+			return joinFinalNoteContent(before, newTaskContent, after);
+		};
+		const result = changes.queue.then(async () => {
+			const isWritten = await changeDataOfVaultFile(
+				plugin,
+				filePath,
+				change,
+			);
+			if (isWritten && ownChange) changes.finished.push(ownChange);
+			return isWritten;
+		});
+		changes.queue = result;
+		if (!(await result)) return false;
+
+		if (!isTaskFound) {
 			bugReporterManagerInsatance.showNotice(
 				62,
 				`Task board couldnt able to find the task which you are trying to edit inside the file ${oldTask.filePath} at the line number : ${oldTask.taskLocation.startLine} . Looks like the file must have been edited in the absence of Task Board and the task location was misplaced. Please scan the file again using the file menu option and see if that fixes this issue.\n\nThis was actually a normal bug, but recently few users were facing this specific issue and the developers are uncertain about the exact cause of this issue. Hence will request to kindly report this issue to the developer and please metion the steps in detail which led to this issue to occur, since its not possible to find the exact cause of it by simply reading this report.`,
@@ -714,92 +812,27 @@ export const replaceOldTaskWithNewTask = async (
 			return false;
 		}
 
-		// Step 3: Extract the old task content from file. Always whole lines: their length may have changed since the last scan.
-		const before = lines.slice(0, startLine - 1).join("\n");
-		const oldTaskContentFromFile = lines
-			.slice(startLine - 1, endLine)
-			.join("\n");
-		const after = lines
-			.slice(endLine)
-			.map((line) => `\n${line}`)
-			.join("");
-
-		const joinFinalNoteContent = (
-			before: string,
-			newTaskContent: string,
-			after: string,
-		) => {
-			if (newTaskContent.trim() === "") {
-				return `${before}${
-					after ? (after.endsWith(`\n`) ? after : `${after}\n`) : "\n"
-				}`;
-			}
-
-			return `${before}\n${newTaskContent}${
-				after
-					? newTaskContent.endsWith("\n") || after.startsWith("\n")
-						? after
-						: `\n${after}`
-					: newTaskContent.endsWith("\n")
-						? ""
-						: `\n`
-			}`;
-		};
-
-		// Step 4: Match with oldTaskContent
-		if (oldTaskContentFromFile === oldTaskContent) {
-			// Safe to replace directly
-			const newContent = joinFinalNoteContent(
-				before,
-				newTaskContent,
-				after,
-			);
-			await writeDataToVaultFile(plugin, filePath, newContent);
-		} else if (
-			isTheContentDiffAreOnlySpaces_V2(
+		if (contentToAskFor !== undefined) {
+			const oldTaskContentFromFile = contentToAskFor;
+			// Ask user to choose between old and new content
+			openDiffContentCompareModal(
+				plugin,
 				oldTaskContent,
-				oldTaskContentFromFile,
-			)
-		) {
-			// If the content is only spaces, we can safely replace it
-			const newContent = joinFinalNoteContent(
-				before,
 				newTaskContent,
-				after,
+				oldTaskContentFromFile,
+				async (userChoice) => {
+					if (userChoice === "old") {
+						// The note may have changed while the question was open. So read it again and replace only what the user has seen.
+						await replaceOldTaskWithNewTask(
+							plugin,
+							oldTask,
+							oldTaskContentFromFile,
+							newTaskContent,
+						);
+					}
+					// If user chooses "new", do nothing
+				},
 			);
-			// Replace the old task block with the updated content
-			await writeDataToVaultFile(plugin, filePath, newContent);
-		} else {
-			if (plugin.settings.data.globalSettings.safeGuardFeature) {
-				// Ask user to choose between old and new content
-				openDiffContentCompareModal(
-					plugin,
-					oldTaskContent,
-					newTaskContent,
-					oldTaskContentFromFile,
-					async (userChoice) => {
-						if (userChoice === "old") {
-							// The note may have changed while the question was open. So read it again and replace only what the user has seen.
-							await replaceOldTaskWithNewTask(
-								plugin,
-								oldTask,
-								oldTaskContentFromFile,
-								newTaskContent,
-							);
-						}
-						// If user chooses "new", do nothing
-					},
-				);
-			} else {
-				// If safeguard feature has been disabled by the user. We will by-pass this check and instead of asking the user will directly go-ahead and replace the old content with the new content user has edited.
-				const newContent = joinFinalNoteContent(
-					before,
-					newTaskContent,
-					after,
-				);
-				// Replace the old task block with the updated content
-				await writeDataToVaultFile(plugin, filePath, newContent);
-			}
 		}
 
 		return true; // Indicate success
@@ -811,5 +844,8 @@ export const replaceOldTaskWithNewTask = async (
 			"TaskItemUtils.ts/replaceOldTaskWithNewTask",
 		);
 		return false;
+	} finally {
+		changes.running--;
+		if (changes.running === 0) runningChanges.delete(filePath);
 	}
 };

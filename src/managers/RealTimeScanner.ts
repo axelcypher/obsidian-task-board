@@ -70,7 +70,9 @@ export class RealTimeScanner {
 			newFile = currentFile as TFile | undefined;
 		}
 
-		const filesToProcess = this.taskBoardFileStack.slice();
+		// Take the files off the stack before the scan. A file changed during the scan is put on it again.
+		const filesToProcess = this.taskBoardFileStack;
+		this.taskBoardFileStack = [];
 		const files = filesToProcess
 			.map((filePath) => this.getFileFromPath(filePath))
 			.filter((file) => !!file);
@@ -93,13 +95,11 @@ export class RealTimeScanner {
 			);
 		}
 
-		// Clear the stack to avoid re-processing during this run.
-		this.taskBoardFileStack = [];
-		// Save updated stack (which should now be empty)
+		// Save updated stack (which should now be empty, unless files have been changed during the scan)
 		this.saveStack();
 
 		// Reset the editorModified flag after the scan.
-		this.plugin.editorModified = false;
+		this.plugin.editorModified = this.taskBoardFileStack.length > 0;
 
 		setTimeout(() => {
 			// This event emmitter will stop any loading animation of ongoing task-card.
@@ -133,12 +133,12 @@ export class RealTimeScanner {
 	 * This function does not update the taskBoardFileStack.
 	 * @param file - The file that was renamed (TAbstractFile)
 	 * @param oldPath - The old path of the file (string)
-	 * @param archivedTaskNotesPath - The path of the archived task notes folder (string)
+	 * @param isAllowed - Whether the file may still be scanned under its new path. If not, e.g. in the archive folder, its tasks are removed.
 	 */
 	onFileRenamed(
 		file: TAbstractFile,
 		oldPath: string,
-		archivedTaskNotesPath: string,
+		isAllowed: boolean,
 	) {
 		let foundFlag = false;
 		// Find the oldPath inside the plugin.vaultScanner.tasksCache and replace it with the new file path. Please dont update it inside taskBoardFileStack.
@@ -147,11 +147,7 @@ export class RealTimeScanner {
 		[Pending, Completed].forEach((cache) => {
 			if (cache && typeof cache === "object") {
 				if (file instanceof TFile && cache.hasOwnProperty(oldPath)) {
-					if (
-						!file.path
-							.toLowerCase()
-							.startsWith(archivedTaskNotesPath.toLowerCase())
-					) {
+					if (isAllowed) {
 						// This check helps to remove the file cache, when the task note is archived.
 						cache[file.path] = cache[oldPath];
 						cache[file.path].forEach((task) => {

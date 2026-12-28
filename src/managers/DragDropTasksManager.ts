@@ -1172,6 +1172,16 @@ class DragDropTasksManager {
 			targetColumnData.tasksIdManualOrder = [];
 		}
 
+		// The index counts the dragged card as well. If it was above, everything below moves up by one.
+		const oldIndex = targetColumnData.tasksIdManualOrder.indexOf(task.id);
+		if (
+			typeof desiredIndex === "number" &&
+			oldIndex !== -1 &&
+			oldIndex < desiredIndex
+		) {
+			desiredIndex--;
+		}
+
 		// Remove any existing occurrence of the task id
 		targetColumnData.tasksIdManualOrder =
 			targetColumnData.tasksIdManualOrder.filter((id) => id !== task.id);
@@ -1287,6 +1297,13 @@ class DragDropTasksManager {
 		// Since there are more positive rules then negative ones.
 		// Hence this function will only mention the negative ones and return false.
 		// For all other cases it will return true.
+
+		// Within its own column a card only changes its place or swimlane.
+		if (
+			sourceColumnData.colType === targetColumnData.colType &&
+			sourceColumnData.id === targetColumnData.id
+		)
+			return true;
 
 		switch (targetColumnData.colType) {
 			// case colTypeNames.dated:

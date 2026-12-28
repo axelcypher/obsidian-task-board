@@ -1,6 +1,7 @@
 import { UniversalDateOptions } from "src/interfaces/Enums";
 import { taskItem } from "src/interfaces/TaskItem";
 import {
+	addDays,
 	format,
 	parse,
 	isValid,
@@ -282,10 +283,9 @@ export function getAllDatesInRelativeRange(
 ): string[] {
 	try {
 		const now = startOfToday();
-		const startDate = new Date(
-			now.getTime() + fromDate * 24 * 60 * 60 * 1000,
-		);
-		const endDate = new Date(now.getTime() + toDate * 24 * 60 * 60 * 1000);
+		// Calendar days, because a day has 23 or 25 hours when the clocks change. An empty field of a column is "".
+		const startDate = addDays(now, Number(fromDate));
+		const endDate = addDays(now, Number(toDate));
 
 		// Use date-fns eachDayOfInterval for efficient date generation
 		const interval = eachDayOfInterval(

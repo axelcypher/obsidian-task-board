@@ -148,11 +148,18 @@ test("renamed and moved notes keep their tasks", async () => {
 	assert.deepEqual(entries.map(([path]) => path).sort(), ["Alt/Notiz 1.md", "Büro 2/d.md", "c 2.md"]);
 });
 
-test("a note moved into the archive folder leaves the board", { todo: "BUG TB-42: the rename is ignored, the card of the old path stays" }, async () => {
+test("a note moved into the archive folder leaves the board", async () => {
 	const t = await startPlugin({ "a.md": "- [ ] A\n", "Archive/x.md": "" }, { configure: (s) => (s.archivedTBNotesFolderPath = "Archive") });
 	await t.vault.rename(t.vault.getFileByPath("a.md")!, "Archive/a.md");
 	await settle();
 	assert.deepEqual(titles(t), []);
+});
+
+test("a note moved into a folder named like the archive folder keeps its card", async () => {
+	const t = await startPlugin({ "a.md": "- [ ] A\n", "Archive 2025/x.md": "" }, { configure: (s) => (s.archivedTBNotesFolderPath = "Archive") });
+	await t.vault.rename(t.vault.getFileByPath("a.md")!, "Archive 2025/a.md");
+	await settle();
+	assert.equal(t.task("A").filePath, "Archive 2025/a.md");
 });
 
 test("deleted notes leave the board, new ones appear", async () => {
@@ -210,7 +217,7 @@ test("a changed task is saved even if the last scanned note has none", async () 
 	assert.equal(onDisk(t).Pending["a.md"][0].title, "- [ ] A changed");
 });
 
-test("a note changed during a scan is scanned afterwards", { todo: "BUG TB-38: the list of changed notes is emptied after the scan, including those added meanwhile" }, async () => {
+test("a note changed during a scan is scanned afterwards", async () => {
 	const t = await startPlugin({ "a.md": "- [ ] A\n", "b.md": "- [ ] B\n" });
 	await t.vault.modify(t.vault.getFileByPath("a.md")!, "- [ ] A changed\n");
 	t.vault.failOn = (op, path) => {
@@ -224,6 +231,23 @@ test("a note changed during a scan is scanned afterwards", { todo: "BUG TB-38: t
 		await settle();
 	}
 	assert.deepEqual(titles(t), ["- [ ] A changed", "- [ ] B changed"]);
+});
+
+test("a note changed again during its own scan is scanned once more", async () => {
+	const t = await startPlugin({ "a.md": "- [ ] A\n", "b.md": "- [ ] B\n" });
+	await t.vault.modify(t.vault.getFileByPath("a.md")!, "- [ ] A changed\n");
+	await t.vault.modify(t.vault.getFileByPath("b.md")!, "- [ ] B changed\n");
+	t.vault.failOn = (op, path) => {
+		if (op !== "read" || path !== "b.md") return false;
+		t.vault.failOn = () => false;
+		void t.vault.modify(t.vault.getFileByPath("a.md")!, "- [ ] A changed again\n"); // a.md has been read already
+		return false;
+	};
+	for (const _ of ["scan", "next scan"]) {
+		t.app.workspaceHandlers.get("active-leaf-change")!();
+		await settle();
+	}
+	assert.deepEqual(titles(t), ["- [ ] A changed again", "- [ ] B changed"]);
 });
 
 test("a stray %% hides no tasks", async () => {

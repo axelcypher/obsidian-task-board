@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { DATA_JSON, clickNotice, lastModal, settle, src, startPlugin } from "./helpers/plugin.ts";
 import { Modal } from "./helpers/obsidian.ts";
 
-const { archiveTask, addTaskInNote, deleteTaskFromFile } = src.taskLine;
+const { archiveTask, addTaskInNote, deleteTaskFromFile, updateTaskInFile } = src.taskLine;
 const { handleCheckboxChange } = src.taskEvents;
 
 /** Indentation settings of Obsidian and the string they stand for. */
@@ -103,11 +103,28 @@ test("deleting a nested task takes its sub-items along", async () => {
 	assert.equal(t.text("a.md"), "- Project\n\t- [ ] Next\n");
 });
 
-test("changing a task in the first line adds nothing to the note", { todo: "BUG TB-33: an empty line is put in front of a task in the first line" }, async () => {
+test("changing a task in the first line adds nothing to the note", async () => {
 	const t = await startPlugin({ "a.md": "- [ ] One\n- [ ] Two\n" });
 	handleCheckboxChange(t.plugin, t.task("One"));
 	await settle();
 	assert.equal(t.text("a.md"), "- [x] One\n- [ ] Two\n");
+});
+
+test("a task in the first line is removed completely, an empty first line stays", async () => {
+	for (const [note, title, after] of [
+		["- [ ] One\n\t- sub\n- [ ] Two\n", "One", "- [ ] Two\n"],
+		["- [ ] One\n\ntext", "One", "\ntext\n"],
+		["- [ ] One\n", "One", ""],
+		["\n- [ ] One\ntext\n", "One", "\ntext\n"],
+	]) {
+		const t = await startPlugin({ "a.md": note });
+		await deleteTaskFromFile(t.plugin, t.task(title));
+		assert.equal(t.text("a.md"), after, JSON.stringify(note));
+	}
+	const t = await startPlugin({ "a.md": "\n- [ ] One\n" });
+	handleCheckboxChange(t.plugin, t.task("One"));
+	await settle();
+	assert.equal(t.text("a.md"), "\n- [x] One\n");
 });
 
 test("Windows line endings of the other lines survive", async () => {
@@ -290,12 +307,43 @@ test("clicking the same card twice changes the task once", async () => {
 	}
 });
 
-test("two tasks of one note changed right after each other are both changed", { todo: "BUG TB-34: both changes start from the same file content, the first one is lost" }, async () => {
+test("two tasks of one note changed right after each other are both changed", async () => {
 	const t = await startPlugin({ "a.md": "intro\n- [ ] One\n- [ ] Two\n" });
 	handleCheckboxChange(t.plugin, t.task("One"));
 	handleCheckboxChange(t.plugin, t.task("Two"));
 	await settle();
 	assert.equal(t.text("a.md"), "intro\n- [x] One\n- [x] Two\n");
+});
+
+test("tasks deleted right after each other take no other line along", async () => {
+	const note = "intro\n- [ ] One\n\t- sub\n- [ ] Two\n- [ ] Three\n- [ ] Four\n";
+	for (const safeGuardFeature of [true, false]) {
+		for (const order of [["One", "Two"], ["Two", "One"], ["One", "One"], ["One", "Two", "One"]]) {
+			const t = await startPlugin({ "a.md": note }, { configure: (s) => (s.safeGuardFeature = safeGuardFeature) });
+			await Promise.all(order.map((title) => t.task(title)).map((task) => deleteTaskFromFile(t.plugin, task)));
+			const left = order.includes("Two") ? "" : "- [ ] Two\n";
+			assert.equal(t.text("a.md"), `intro\n${left}- [ ] Three\n- [ ] Four\n`, `${order} ${safeGuardFeature}`);
+			assert.deepEqual(t.errors, []);
+		}
+	}
+});
+
+test("a task deleted while it is being changed does not cost the next one", async () => {
+	const t = await startPlugin({ "a.md": "intro\n- [ ] One\n- [ ] Two\n" }, { configure: (s) => (s.safeGuardFeature = false) });
+	const task = t.task("One");
+	await Promise.all([deleteTaskFromFile(t.plugin, task), updateTaskInFile(t.plugin, { ...task, status: "x" }, task)]);
+	await settle();
+	assert.equal(t.text("a.md"), "intro\n- [ ] Two\n");
+	assert.match(t.errors[0], /^62: /);
+});
+
+test("a change that could not be written does not move the next one", async () => {
+	const t = await startPlugin({ "a.md": "intro\n- [ ] One\n- [ ] Two\n" }, { configure: (s) => (s.safeGuardFeature = false) });
+	const tasks = [t.task("One"), t.task("Two")];
+	let writes = 0;
+	t.vault.failOn = (op) => op === "modify" && ++writes === 1;
+	await Promise.all(tasks.map((task) => deleteTaskFromFile(t.plugin, task)));
+	assert.equal(t.text("a.md"), "intro\n- [ ] One\n");
 });
 
 test("a note that cannot be read or written stays as it is and the error is reported", async () => {
@@ -331,6 +379,14 @@ test("archiving moves the task to the top of the archive file", async () => {
 	assert.match(t.text("Archive.md")!, /^> Archived at .+\n- \[ \] Done \$& deal\n\t- \[ \] Sub\n\n> Archived earlier\n- \[x\] Old\n$/);
 	assert.deepEqual(t.tasks().map((task) => task.title), ["- [ ] Other"]);
 	assert.deepEqual(t.errors, []);
+});
+
+test("tasks archived right after each other all reach the archive", async () => {
+	const t = await startPlugin({ "a.md": "intro\n- [ ] One\n- [ ] Two\n- [ ] Three\n", "Archive.md": "old\n" }, archiveTo("Archive.md"));
+	await Promise.all([t.task("One"), t.task("Two")].map((task) => archiveTask(t.plugin, task)));
+	await settle();
+	assert.equal(t.text("a.md"), "intro\n- [ ] Three\n");
+	for (const text of ["- [ ] One\n", "- [ ] Two\n", "old\n"]) assert.ok(t.text("Archive.md")!.includes(text), text);
 });
 
 test("a missing archive file is created together with its folders", async () => {

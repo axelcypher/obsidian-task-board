@@ -81,6 +81,14 @@ export class Vault {
 		this.trigger("modify", file);
 	}
 
+	/** Like Obsidian, nothing else gets between reading and writing. */
+	async process(file: TFile, change: (text: string) => string): Promise<string> {
+		await this.adapter.read(file.path);
+		const text = change(this.data.get(file.path)!);
+		await this.modify(file, text);
+		return text;
+	}
+
 	async create(path: string, text: string): Promise<TFile> {
 		this.check("create", path);
 		if (this.index.has(path)) throw new Error("File already exists.");

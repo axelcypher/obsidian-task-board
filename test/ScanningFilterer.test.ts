@@ -97,7 +97,7 @@ test("only notes are scanned, but not the archive", async () => {
 	assert.deepEqual(allowed.map((file) => file.path), ["a.md"]);
 });
 
-test("a folder named like the archive folder is still scanned", { todo: "BUG TB-41: paths are compared by their beginning, so \"Archive 2025\" counts as part of \"Archive\"" }, async () => {
+test("a folder named like the archive folder is still scanned", async () => {
 	const t = await startPlugin(
 		{ "Archive/a.md": "- [ ] archived", "Archive 2025/b.md": "- [ ] open", "Archive.md": "- [ ] open too" },
 		{ configure: (s) => (s.archivedTBNotesFolderPath = "Archive") },
