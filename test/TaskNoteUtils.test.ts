@@ -98,18 +98,33 @@ test("a single dependency entered by hand survives as well", async () => {
 	}
 });
 
-test("the completion date is the day the task was done", { todo: "BUG TB-18: every later change of a done note sets it to the current day" }, async () => {
+test("the completion date is the day the task was done", async () => {
 	const t = await start("title: Umzug\ntags: [taskNote]\nstatus: Done\ncompletion: 2026-12-01\n");
 	events.updateTaskItemPriority(t.plugin, note(t), note(t), 1);
 	await settle();
 	assert.equal(frontmatter(t).completion, "2026-12-01");
 });
 
-test("status and title the plugin does not understand are kept", { todo: "BUG TB-18: they are overwritten with Todo and the file name" }, async () => {
+test("status and title the plugin does not understand are kept", async () => {
 	const t = await start("title: 2026\ntags: [taskNote]\nstatus: Waiting\n");
 	events.updateTaskItemPriority(t.plugin, note(t), note(t), 1);
 	await settle();
 	assert.deepEqual([frontmatter(t).title, frontmatter(t).status], [2026, "Waiting"]);
+});
+
+test("values that could not be read are kept, but can be replaced", async () => {
+	const t = await start("title: Umzug\ntags: [taskNote]\nstatus: Todo\npriority: 3\ndue-date: 2026\nid: 12\n");
+	assert.equal(note(t).id, "12");
+	events.updateTaskItemDate(t.plugin, note(t), note(t), "startDate", "2027-01-01");
+	await settle();
+	assert.deepEqual([frontmatter(t).priority, frontmatter(t)["due-date"], frontmatter(t).id], [3, 2026, 12]);
+	events.updateTaskItemPriority(t.plugin, note(t), note(t), 1);
+	await settle();
+	assert.equal(frontmatter(t).priority, "highest");
+	const waiting = await start("title: Umzug\ntags: [taskNote]\nstatus: Waiting\n");
+	events.updateTaskItemStatus(waiting.plugin, note(waiting), note(waiting), "/");
+	await settle();
+	assert.equal(frontmatter(waiting).status, "In Progress");
 });
 
 test("a note that cannot be written stays as it is", async () => {
@@ -172,7 +187,7 @@ test("saving the edit dialog keeps text and own properties", async () => {
 	assert.equal(body(t), BODY);
 });
 
-test("the frontmatter is recognised with Windows line endings and at the end of the file", { todo: "BUG TB-19: a second frontmatter is put in front, or the own properties are dropped" }, async () => {
+test("the frontmatter is recognised with Windows line endings and at the end of the file", async () => {
 	const t = await start("title: Umzug\ntags: [taskNote]\nstatus: Todo\n");
 	for (const content of ["---\r\ntitle: Umzug\r\ncosts: 5\r\n---\r\nText\r\n", "---\ntitle: Umzug\ncosts: 5\n---"]) {
 		const { newContent } = formatTaskNoteContent(t.plugin, note(t), content);

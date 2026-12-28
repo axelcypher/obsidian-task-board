@@ -5,6 +5,7 @@ import {
 	updateFrontmatterProperties,
 	createYamlFromObject,
 	extractFrontmatterFromContent,
+	frontmatterBlockRegex,
 	extractFrontmatterTags,
 } from "./FrontmatterOperations";
 import { customFrontmatterCache, taskItem } from "src/interfaces/TaskItem";
@@ -92,23 +93,17 @@ export function extractTaskNoteProperties(
 
 	let value: string | number | undefined = "";
 	// Extract id
-	value = validateFrontmatterValue(
-		frontmatter,
-		getCustomFrontmatterKey("id", frontmatterFormatting),
-		"string",
-	);
-	if (typeof value === "string") {
-		taskItemData["id"] = value;
+	value =
+		frontmatter[getCustomFrontmatterKey("id", frontmatterFormatting)];
+	if (value && (typeof value === "string" || typeof value === "number")) {
+		taskItemData["id"] = String(value);
 	}
 
 	// Extract title
-	value = validateFrontmatterValue(
-		frontmatter,
-		getCustomFrontmatterKey("title", frontmatterFormatting),
-		"string",
-	);
-	if (typeof value === "string") {
-		taskItemData["title"] = value;
+	value =
+		frontmatter[getCustomFrontmatterKey("title", frontmatterFormatting)];
+	if (value && (typeof value === "string" || typeof value === "number")) {
+		taskItemData["title"] = String(value);
 	}
 
 	// Extract tags
@@ -385,9 +380,9 @@ export function formatTaskNoteContent(
 		);
 		const newFrontmatter = createYamlFromObject(updatedFrontmatter);
 
-		const frontmatterMatch = oldNoteContent.match(/^---\n([\s\S]*?)\n---/);
+		const frontmatterMatch = oldNoteContent.match(frontmatterBlockRegex);
 		const contentWithoutFrontmatter = frontmatterMatch
-			? oldNoteContent.replace(frontmatterMatch[0], "")
+			? oldNoteContent.slice(frontmatterMatch[0].length)
 			: oldNoteContent;
 		const newContent = `---\n${newFrontmatter}---${
 			contentWithoutFrontmatter || ""

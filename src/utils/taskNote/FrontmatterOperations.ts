@@ -4,13 +4,33 @@ import { customFrontmatterCache, taskItem } from "src/interfaces/TaskItem";
 import {
 	getCustomFrontmatterKey,
 	getPriorityNameForTaskNote,
+	getPriorityNumberForTaskNote,
 	getStatusNameFromStatusSymbol,
+	getStatusSymbolFromStatusName,
 } from "./TaskNoteUtils";
 import { frontmatterFormatting } from "src/interfaces/GlobalSettings";
 import { generateTaskId } from "../TaskItemUtils";
 import { statusTypeNames } from "src/interfaces/Enums";
 import { bugReporterManagerInsatance } from "src/managers/BugReporter";
 import { formatToday } from "../DateTimeCalculations";
+
+/**
+ * The frontmatter block at the start of a note, group 1 is its content.
+ * Also with Windows line endings and if the note ends with the closing `---`.
+ */
+export const frontmatterBlockRegex =
+	/^---[ \t]*\r?\n(?:([\s\S]*?)\r?\n)??---[ \t]*(?=\r?\n|$)/;
+
+/** Properties that extractTaskNoteProperties only reads if they are written as a text. */
+const UNREADABLE_IF_NO_TEXT = [
+	"time",
+	"createdDate",
+	"startDate",
+	"scheduledDate",
+	"due",
+	"priority",
+	"reminder",
+];
 
 /**
  * Extract frontmatter from file content
@@ -83,19 +103,10 @@ export function extractFrontmatterFromContent(
 	fileContent: string,
 ): customFrontmatterCache | undefined {
 	// Method 1 - Find the frontmatter using delimiters
-	// Check if the content starts with frontmatter delimiter
-	if (!fileContent.startsWith("---\n")) {
+	const yamlContent = fileContent.match(frontmatterBlockRegex)?.[1];
+	if (!yamlContent) {
 		return undefined;
 	}
-
-	// Find the end of frontmatter
-	const secondDelimiterIndex = fileContent.indexOf("\n---\n", 4);
-	if (secondDelimiterIndex === -1) {
-		return undefined;
-	}
-
-	// Extract the YAML content between delimiters
-	const yamlContent = fileContent.substring(4, secondDelimiterIndex);
 
 	try {
 		// Parse the YAML content using Obsidian's API
@@ -312,12 +323,25 @@ export function updateFrontmatterProperties(
 	// Step 1: Build a temporary object with all the updated values
 	const tempUpdates: Record<string, any> = {};
 
-	if (task.title) {
-		tempUpdates[getCustomFrontmatterKey("title", frontmatterFormatting)] =
-			task.title;
-	} else {
-		tempUpdates[getCustomFrontmatterKey("title", frontmatterFormatting)] =
-			"";
+	const titleKey = getCustomFrontmatterKey("title", frontmatterFormatting);
+	const oldTitle = existingFrontmatter?.[titleKey];
+	// `title: 2026` is a number, writing it back as a text would change a value nobody touched.
+	tempUpdates[titleKey] =
+		typeof oldTitle === "number" && String(oldTitle) === task.title
+			? oldTitle
+			: task.title || "";
+
+	// Values that could not be read look like empty ones here. They are kept instead of being removed.
+	const unreadValues: Record<string, any> = {};
+	for (const field of UNREADABLE_IF_NO_TEXT) {
+		const key = getCustomFrontmatterKey(field, frontmatterFormatting);
+		const value = existingFrontmatter?.[key];
+		const isUnread =
+			field === "priority" && typeof value === "string"
+				? getPriorityNumberForTaskNote(value) === 0 &&
+					value.trim().toLowerCase() !== "none"
+				: typeof value !== "string";
+		if (value && isUnread) unreadValues[key] = value;
 	}
 
 	// Ensure taskNote tag exists and respect removed tags (task.tags is source of truth)
@@ -395,7 +419,15 @@ export function updateFrontmatterProperties(
 	}
 
 	const statusKey = getCustomFrontmatterKey("status", frontmatterFormatting);
-	if (task.status) {
+	const oldStatus = existingFrontmatter?.[statusKey];
+	const isOldStatusUnknown =
+		oldStatus &&
+		(typeof oldStatus !== "string" ||
+			!getStatusSymbolFromStatusName(oldStatus, plugin.settings));
+	if (isOldStatusUnknown && task.status === " ") {
+		// VaultScanner shows an unknown status as unchecked, so nobody has changed it.
+		tempUpdates[statusKey] = oldStatus;
+	} else if (task.status) {
 		const statusName = getStatusNameFromStatusSymbol(
 			task.status,
 			plugin.settings.data.globalSettings,
@@ -489,7 +521,7 @@ export function updateFrontmatterProperties(
 		frontmatterFormatting,
 	);
 	if (statusType === statusTypeNames.DONE) {
-		if (task.cancelledDate) {
+		if (task.completion) {
 			tempUpdates[completionKey] = task.completion;
 		} else {
 			const globalSettings = plugin.settings.data.globalSettings;
@@ -538,6 +570,10 @@ export function updateFrontmatterProperties(
 	} else {
 		delete tempUpdates[dependsOnKey];
 		delete oldFrontmatter?.[dependsOnKey];
+	}
+
+	for (const [key, value] of Object.entries(unreadValues)) {
+		if (!(key in tempUpdates)) tempUpdates[key] = value;
 	}
 
 	// Step 2: Order the frontmatter properties and add additional properties from existing frontmatter
