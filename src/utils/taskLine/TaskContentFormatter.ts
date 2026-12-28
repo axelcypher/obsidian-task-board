@@ -26,6 +26,7 @@ import { globalSettingsData } from "src/interfaces/GlobalSettings";
 import { priorityEmojis } from "src/interfaces/Mapping";
 import { taskItem } from "src/interfaces/TaskItem";
 import { cursorLocation } from "src/interfaces/TaskItem";
+import { isValid, parse } from "date-fns";
 import { generateTaskId } from "../TaskItemUtils";
 import { bugReporterManagerInsatance } from "src/managers/BugReporter";
 import {
@@ -72,6 +73,31 @@ export const getFormattedTaskContent = async (
 };
 
 /**
+ * Inserts a property at the cursor or at the end of the task line. It always stays in front of a block id (`^id`),
+ * because Obsidian only recognises a block id at the end of the line.
+ */
+const insertProperty = (
+	title: string,
+	property: string,
+	cursorLocation?: cursorLocation,
+): string => {
+	const blockId = title
+		.trimEnd()
+		.match(TaskRegularExpressions.blockLinkRegex);
+	const end = blockId?.index ?? title.length;
+
+	if (cursorLocation?.lineNumber === 1) {
+		const position = Math.min(cursorLocation.charIndex, end);
+		return `${title.slice(0, position).trimEnd()} ${property.trim()} ${title
+			.slice(position)
+			.trim()}`;
+	}
+	return blockId
+		? `${title.slice(0, end)} ${property.trim()}${title.slice(end)}`
+		: `${title} ${property}`;
+};
+
+/**
  * Add a unique ID to the task content if it doesn't already have one.
  * This function will check if the task content already has an ID. If it does, it will return the same formatted task content.
  * If it doesn't, it will generate a new ID and add it to the task content based on the task format user has configured and return the new formatted task content.
@@ -94,36 +120,17 @@ export const addIdToTaskContent = async (
 	) {
 		newId = generateTaskId(Plugin);
 		const format = Plugin.settings.data.globalSettings.taskPropertyFormat;
-		switch (format) {
-			case taskPropertyFormatOptions.tasksPlugin:
-			case taskPropertyFormatOptions.default:
-				formattedTaskContent = formattedTaskContent.replace(
-					/^(.*?)(\n|$)/,
-					`$1 🆔 ${newId} $2`,
-				);
-				break;
-
-			case taskPropertyFormatOptions.dataviewPlugin:
-				formattedTaskContent = formattedTaskContent.replace(
-					/^(.*?)(\n|$)/,
-					`$1 [id:: ${newId}] $2`,
-				);
-				break;
-
-			case taskPropertyFormatOptions.obsidianNative:
-				formattedTaskContent = formattedTaskContent.replace(
-					/^(.*?)(\n|$)/,
-					`$1 @id(${newId}) $2`,
-				);
-				break;
-
-			default:
-				formattedTaskContent = formattedTaskContent.replace(
-					/^(.*?)(\n|$)/,
-					`$1 🆔 ${newId} $2`,
-				);
-				break;
+		let idWithFormat = `🆔 ${newId} `;
+		if (format === taskPropertyFormatOptions.dataviewPlugin) {
+			idWithFormat = `[id:: ${newId}] `;
+		} else if (format === taskPropertyFormatOptions.obsidianNative) {
+			idWithFormat = `@id(${newId}) `;
 		}
+		const [taskLine, ...bodyLines] = formattedTaskContent.split("\n");
+		formattedTaskContent = [
+			insertProperty(taskLine, idWithFormat),
+			...bodyLines,
+		].join("\n");
 	}
 	return { formattedTaskContent, newId };
 };
@@ -366,16 +373,7 @@ export const sanitizeCreatedDate = (
 	}
 
 	if (!extractedCreatedDateMatch) {
-		if (cursorLocation?.lineNumber === 1) {
-			// Insert createdDateWithFormat at the specified charIndex with spaces
-			const spaceBefore =
-				title.slice(0, cursorLocation.charIndex).trimEnd() + " ";
-			const spaceAfter =
-				" " + title.slice(cursorLocation.charIndex).trim();
-			return `${spaceBefore}${createdDateWithFormat}${spaceAfter}`;
-		}
-		// No existing created date found, append new one at the end
-		return `${title} ${createdDateWithFormat}`;
+		return insertProperty(title, createdDateWithFormat, cursorLocation);
 	}
 
 	// If extracted created date matches the new one, no need to change
@@ -433,16 +431,7 @@ export const sanitizeStartDate = (
 	}
 
 	if (!extractedStartDateMatch) {
-		if (cursorLocation?.lineNumber === 1) {
-			// Insert startDateWithFormat at the specified charIndex with spaces
-			const spaceBefore =
-				title.slice(0, cursorLocation.charIndex).trimEnd() + " ";
-			const spaceAfter =
-				" " + title.slice(cursorLocation.charIndex).trim();
-			return `${spaceBefore}${startDateWithFormat}${spaceAfter}`;
-		}
-		// No existing created date found, append new one at the end
-		return `${title} ${startDateWithFormat}`;
+		return insertProperty(title, startDateWithFormat, cursorLocation);
 	}
 
 	const extractedStartDate = extractedStartDateMatch[0];
@@ -502,16 +491,7 @@ export const sanitizeScheduledDate = (
 	}
 
 	if (!extractedScheduledDateMatch) {
-		if (cursorLocation?.lineNumber === 1) {
-			// Insert scheduledDateWithFormat at the specified charIndex with spaces
-			const spaceBefore =
-				title.slice(0, cursorLocation.charIndex).trimEnd() + " ";
-			const spaceAfter =
-				" " + title.slice(cursorLocation.charIndex).trim();
-			return `${spaceBefore}${scheduledDateWithFormat}${spaceAfter}`;
-		}
-		// No existing scheduled date found, append new one at the end
-		return `${title} ${scheduledDateWithFormat}`;
+		return insertProperty(title, scheduledDateWithFormat, cursorLocation);
 	}
 
 	if (extractedScheduledDateMatch[0].includes(scheduledDateWithFormat)) {
@@ -572,16 +552,7 @@ export const sanitizeDueDate = (
 	}
 
 	if (!extractedDueDateMatch) {
-		if (cursorLocation?.lineNumber === 1) {
-			// Insert createdDateWithFormat at the specified charIndex with spaces
-			const spaceBefore =
-				title.slice(0, cursorLocation.charIndex).trimEnd() + " ";
-			const spaceAfter =
-				" " + title.slice(cursorLocation.charIndex).trim();
-			return `${spaceBefore}${dueDateWithFormat}${spaceAfter}`;
-		}
-		// No existing created date found, append new one at the end
-		return `${title} ${dueDateWithFormat}`;
+		return insertProperty(title, dueDateWithFormat, cursorLocation);
 	}
 
 	if (extractedDueDateMatch[0].includes(dueDateWithFormat)) {
@@ -591,6 +562,33 @@ export const sanitizeDueDate = (
 
 	// Replace the old due date with the updated one
 	return title.replace(extractedDueDateMatch[0], dueDateWithFormat);
+};
+
+/**
+ * With a format like `yyyy-MM-dd HH:mm` the time stands behind a blank, where the emoji form (`✅ 2026-12-24 10:15`)
+ * is only recognised up to the date. Extends the match by the time, but only if both together fit the format.
+ */
+const withTimeBehindBlank = (
+	title: string,
+	match: RegExpMatchArray | null,
+	dateTimeFormat: string,
+): string[] | null => {
+	const blanks = dateTimeFormat?.trim().split(" ").length - 1;
+	if (!match || !(blanks > 0) || !/^[✅❌]/u.test(match[0])) return match;
+
+	const start = title.indexOf(match[0]);
+	const rest = title
+		.slice(start + match[0].length)
+		.match(new RegExp(`^(?: [^ ]+){${blanks}}`));
+	if (!rest) return match;
+
+	const whole = match[0] + rest[0];
+	try {
+		const date = whole.replace(/^[✅❌]\uFE0F?\s*/u, "");
+		return isValid(parse(date, dateTimeFormat, new Date())) ? [whole] : match;
+	} catch {
+		return match; // not a valid format, see the settings
+	}
 };
 
 /**
@@ -609,7 +607,11 @@ export const sanitizeCompletionDate = (
 ): string => {
 	const completionDateRegex =
 		/\[completion::[^\]]+\]|\@completion\(.*?\)|✅\s*.*?(?=\s|$)/;
-	const extractedCompletionDateMatch = title.match(completionDateRegex);
+	const extractedCompletionDateMatch = withTimeBehindBlank(
+		title,
+		title.match(completionDateRegex),
+		globalSettings.dateTimeFormat,
+	);
 
 	if (!completionDate) {
 		// If completion date is empty, remove any existing completion date
@@ -637,16 +639,7 @@ export const sanitizeCompletionDate = (
 	}
 
 	if (!extractedCompletionDateMatch) {
-		if (cursorLocation?.lineNumber === 1) {
-			// Insert completedWitFormat at the specified charIndex with spaces
-			const spaceBefore =
-				title.slice(0, cursorLocation.charIndex).trimEnd() + " ";
-			const spaceAfter =
-				" " + title.slice(cursorLocation.charIndex).trim();
-			return `${spaceBefore}${completedWitFormat}${spaceAfter}`;
-		}
-		// No existing completion date found, append new one at the end
-		return `${title} ${completedWitFormat}`;
+		return insertProperty(title, completedWitFormat, cursorLocation);
 	}
 
 	const extractedCompletionDate = extractedCompletionDateMatch[0];
@@ -657,7 +650,7 @@ export const sanitizeCompletionDate = (
 	}
 
 	// Replace the old completion date with the updated one
-	return title.replace(completionDateRegex, completedWitFormat);
+	return title.replace(extractedCompletionDate, completedWitFormat);
 };
 
 /**
@@ -677,7 +670,11 @@ export const sanitizeCancelledDate = (
 	// const cancellationDateRegex =
 	// 	/❌\s*(\d{4}-\d{2}-\d{2}|\d{2}-\d{2}-\d{4})|\[cancelled::\s*?\d{4}-\d{2}-\d{2}\]|@cancelled\(\d{4}-\d{2}-\d{2}\)/;
 	// const extractedCancellationDateMatch = title.match(cancellationDateRegex);
-	const extractedCancellationDateMatch = extractCancelledDate(title);
+	const extractedCancellationDateMatch = withTimeBehindBlank(
+		title,
+		extractCancelledDate(title),
+		globalSettings.dateTimeFormat,
+	);
 
 	// If cancellation date is empty, remove any existing cancellation date
 	if (!cancelledDate) {
@@ -707,16 +704,7 @@ export const sanitizeCancelledDate = (
 	}
 
 	if (!extractedCancellationDateMatch) {
-		if (cursorLocation?.lineNumber === 1) {
-			// Insert cancelledWithFormat at the specified charIndex with spaces
-			const spaceBefore =
-				title.slice(0, cursorLocation.charIndex).trimEnd() + " ";
-			const spaceAfter =
-				" " + title.slice(cursorLocation.charIndex).trim();
-			return `${spaceBefore}${cancelledWithFormat}${spaceAfter}`;
-		}
-		// No existing cancellation date found, append new one at the end
-		return `${title} ${cancelledWithFormat}`;
+		return insertProperty(title, cancelledWithFormat, cursorLocation);
 	}
 
 	// If extracted cancellation date matches the new one, no need to change
@@ -745,7 +733,9 @@ export const sanitizeTime = (
 	newTime: string,
 	cursorLocation?: cursorLocation,
 ): string => {
-	const timeAtStartRegex = /]\s*(\d{2}:\d{2}\s*-\s*\d{2}:\d{2})/;
+	// Only directly behind the checkbox, a time range anywhere else is text of the user.
+	const timeAtStartRegex =
+		/^([\s>]*(?:[-*+]|\d+[.)]) +\[.\]\s*)(\d{2}:\d{2}\s*-\s*\d{2}:\d{2}) ?/;
 	const timeFormatsRegex =
 		/\s*(⏰\s*(\[.*?\]|(\d{2}:\d{2}\s*-\s*\d{2}:\d{2}))|\[time::(.*?)\]|@time\((.*?)\))/g; // Match all three formats
 
@@ -764,7 +754,7 @@ export const sanitizeTime = (
 	// If newtime is empty, that means, either time was not present from initially, or it has been removed now in the modal.
 	if (newTime === "") {
 		if (timeAtStartMatch) {
-			return title.replace(timeAtStartMatch[1], "").trimEnd();
+			return title.replace(timeAtStartRegex, "$1").trimEnd();
 		}
 
 		if (timeFormatMatch) {
@@ -778,7 +768,7 @@ export const sanitizeTime = (
 	if (globalSettings.compatiblePlugins.dayPlannerPlugin) {
 		if (timeAtStartMatch) {
 			// If time is at the start of the title, replace it
-			return title.replace(timeAtStartMatch[1], newTime);
+			return title.replace(timeAtStartMatch[2], newTime);
 		}
 
 		if (timeFormatMatch) {
@@ -805,29 +795,24 @@ export const sanitizeTime = (
 
 		// Remove the time from the beginning of the title
 		if (timeAtStartMatch) {
-			title.replace(timeAtStartMatch[1], "");
+			const length = title.length;
+			title = title.replace(timeAtStartRegex, "$1");
+			if (cursorLocation) {
+				cursorLocation = {
+					...cursorLocation,
+					charIndex: Math.max(
+						timeAtStartMatch[1].length,
+						cursorLocation.charIndex - (length - title.length),
+					),
+				};
+			}
 		}
 
 		if (timeFormatMatch) {
 			return title.replace(timeFormatMatch[0], newTimeWithFormat);
 		}
 
-		if (cursorLocation?.lineNumber === 1) {
-			const titleWithStar =
-				title.slice(0, cursorLocation.charIndex) +
-				"*" +
-				title.slice(cursorLocation.charIndex);
-			// Insert newTimeWithFormat at the specified charIndex with spaces
-			const spaceBefore = title
-				.slice(0, cursorLocation.charIndex)
-				.trimEnd();
-			const spaceAfter = title.slice(cursorLocation.charIndex).trim();
-
-			return `${spaceBefore} ${newTimeWithFormat} ${spaceAfter}`;
-		}
-
-		// If no time is present, append it at the end
-		return `${title} ${newTimeWithFormat} `;
+		return insertProperty(title, `${newTimeWithFormat} `, cursorLocation);
 	}
 };
 
@@ -918,16 +903,7 @@ export const sanitizePriority = (
 				priorityWithFormat = priorityEmojis[newPriority];
 			}
 
-			if (cursorLocation?.lineNumber === 1) {
-				// Insert priorityWithFormat at the specified charIndex with spaces
-				const spaceBefore =
-					title.slice(0, cursorLocation.charIndex).trimEnd() + " ";
-				const spaceAfter =
-					" " + title.slice(cursorLocation.charIndex).trim();
-				return `${spaceBefore}${priorityWithFormat}${spaceAfter}`;
-			}
-
-			return `${title} ${priorityWithFormat}`;
+			return insertProperty(title, priorityWithFormat, cursorLocation);
 		}
 		return title;
 	}
@@ -965,13 +941,26 @@ export const sanitizePriority = (
 	// This part is where only the last left format of emojies will be handled.
 	if (extractedPriorityMatch.value === newPriority) {
 		return title;
-	} else {
+	} else if (newPriority > 0) {
 		return title.replace(
 			priorityEmojis[extractedPriorityMatch.value],
 			priorityEmojis[newPriority],
 		);
+	} else {
+		return title.replace(
+			new RegExp(
+				` ?${priorityEmojis[extractedPriorityMatch.value]}\uFE0F?`,
+			),
+			"",
+		);
 	}
 };
+
+/** Matches exactly this tag, but not `#work` inside of `#work/home` or `#workshop`. */
+const wholeTag = (tag: string): RegExp =>
+	new RegExp(
+		`(^|\\s|>)${tag.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=[\\s!@#$%^&*(),.?":{}|<>]|$)`,
+	);
 
 /**
  * Function to sanitize tags inside the task title.
@@ -1012,7 +1001,7 @@ export const sanitizeTags = (
 	// --------------------------------------------------
 	for (const tag of extractedTags) {
 		if (!newTagSet.has(tag)) {
-			updatedTitle = updatedTitle.replace(tag, "").trimEnd();
+			updatedTitle = updatedTitle.replace(wholeTag(tag), "$1").trimEnd();
 		}
 	}
 
@@ -1032,26 +1021,24 @@ export const sanitizeTags = (
 	if (tagsToAdd.length > 0) {
 		if (cursorLocation?.lineNumber === 1) {
 			// Insert at cursor position (preserves your original behavior)
-			const before = updatedTitle
-				.slice(0, cursorLocation.charIndex)
-				.trimEnd();
-			const after = updatedTitle.slice(cursorLocation.charIndex).trim();
-
-			updatedTitle = [before, ...tagsToAdd, after]
-				.filter(Boolean)
-				.join(" ");
+			updatedTitle = insertProperty(
+				updatedTitle,
+				tagsToAdd.join(" "),
+				cursorLocation,
+			);
 		} else {
 			// Append all new tags at the end
 			for (const tag of tagsToAdd) {
-				if (!updatedTitle.includes(tag)) {
-					updatedTitle += ` ${tag}`;
+				if (!wholeTag(tag).test(updatedTitle)) {
+					updatedTitle = insertProperty(updatedTitle, tag);
 				}
 			}
 		}
 	}
 
 	// Sanitize the title by reducing two or more spaces into one space.
-	return updatedTitle.replace(/ {2,}/g, " ").trimEnd();
+	// The blanks in front of the list marker are the indentation of a nested task.
+	return updatedTitle.replace(/(\S) {2,}/g, "$1 ").trimEnd();
 };
 
 /**
@@ -1106,8 +1093,19 @@ export const sanitizeReminder = (
 			? /\(\@\d{2}:\d{2}\)/
 			: /\(\@\d{4}-\d{2}-\d{2} \d{2}:\d{2}\)/;
 
+	const dateTimeRegex = /\(\@\d{4}-\d{2}-\d{2} \d{2}:\d{2}\)/;
+
 	if (!newReminder) {
-		return title.replace(reminderRegex, "").trimEnd();
+		return title
+			.replace(
+				reminderRegex.test(title) ? reminderRegex : dateTimeRegex,
+				"",
+			)
+			.trimEnd();
+	}
+
+	if (isNaN(new Date(newReminder).getTime())) {
+		return title;
 	}
 
 	const formattedReminder = formatReminder(newReminder);
@@ -1115,20 +1113,13 @@ export const sanitizeReminder = (
 		return title;
 	}
 
-	const existingReminderMatch = title.match(reminderRegex);
-	if (existingReminderMatch) {
-		return title.replace(reminderRegex, formattedReminder);
+	for (const regex of [reminderRegex, dateTimeRegex]) {
+		if (regex.test(title)) {
+			return title.replace(regex, formattedReminder);
+		}
 	}
 
-	if (cursorLocation?.lineNumber === 1) {
-		// Insert formattedReminder at the specified charIndex with spaces
-		const spaceBefore =
-			title.slice(0, cursorLocation.charIndex).trimEnd() + " ";
-		const spaceAfter = " " + title.slice(cursorLocation.charIndex).trim();
-		return `${spaceBefore}${formattedReminder}${spaceAfter}`;
-	}
-	// If no existing reminder found, append new one at the end
-	return `${title} ${formattedReminder}`;
+	return insertProperty(title, formattedReminder, cursorLocation);
 };
 
 /**
@@ -1179,17 +1170,7 @@ export const sanitizeDependsOn = (
 			return title.replace(extractedDependsOnMatch[0], dependsOnFormat);
 		}
 
-		if (cursorLocation?.lineNumber === 1) {
-			// Insert newDependsOn at the specified charIndex with spaces
-			const spaceBefore =
-				title.slice(0, cursorLocation.charIndex).trimEnd() + " ";
-			const spaceAfter =
-				" " + title.slice(cursorLocation.charIndex).trim();
-			return `${spaceBefore}${dependsOnFormat}${spaceAfter}`;
-		}
-
-		// If no existing dependsOn found, append new one at the end
-		return `${title} ${dependsOnFormat}`;
+		return insertProperty(title, dependsOnFormat, cursorLocation);
 	}
 };
 

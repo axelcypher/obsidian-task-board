@@ -25,15 +25,12 @@ export interface DefaultDataviewSymbols {
 export const DATAVIEW_PLUGIN_DEFAULT_SYMBOLS: DefaultDataviewSymbols = {
 	TaskFormatRegularExpr: {
 		priorityRegex: /\[priority::\s*(\d+)\]/,
-		startDateRegex: /\[start::\s*(\d{4}-\d{2}-\d{2}|\d{2}-\d{2}-\d{4})\]/,
-		createdDateRegex:
-			/\[created::\s*(\d{4}-\d{2}-\d{2}|\d{2}-\d{2}-\d{4})\]/,
-		scheduledDateRegex:
-			/\[scheduled::\s*(\d{4}-\d{2}-\d{2}|\d{2}-\d{2}-\d{4})\]/,
-		dueDateRegex: /\[due::\s*(\d{4}-\d{2}-\d{2}|\d{2}-\d{2}-\d{4})\]/,
+		startDateRegex: /\[start::\s*([^[\]]+?)\s*\]/,
+		createdDateRegex: /\[created::\s*([^[\]]+?)\s*\]/,
+		scheduledDateRegex: /\[scheduled::\s*([^[\]]+?)\s*\]/,
+		dueDateRegex: /\[due::\s*([^[\]]+?)\s*\]/,
 		doneDateRegex: /\[completion::\s*(.*?)\]/,
-		cancelledDateRegex:
-			/\[cancelled::\s*(\d{4}-\d{2}-\d{2}|\d{2}-\d{2}-\d{4})\]/,
+		cancelledDateRegex: /\[cancelled::\s*([^[\]]+?)\s*\]/,
 		recurrenceRegex: /\[recurring::\s*(.*?)\]/,
 		onCompletionRegex: /\[onCompletion::\s*(.*?)\]/,
 		dependsOnRegex: /\[dependsOn::\s*(.*?)\]/,
@@ -43,15 +40,12 @@ export const DATAVIEW_PLUGIN_DEFAULT_SYMBOLS: DefaultDataviewSymbols = {
 	},
 	TaskFormatRegularExprGlobal: {
 		priorityRegex: /\[priority::\s*\d+\]/g,
-		startDateRegex: /\[start::\s*(\d{4}-\d{2}-\d{2}|\d{2}-\d{2}-\d{4})\]/g,
-		createdDateRegex:
-			/\[created::\s*(\d{4}-\d{2}-\d{2}|\d{2}-\d{2}-\d{4})\]/g,
-		scheduledDateRegex:
-			/\[scheduled::\s*(\d{4}-\d{2}-\d{2}|\d{2}-\d{2}-\d{4})\]/g,
-		dueDateRegex: /\[due::\s*(\d{4}-\d{2}-\d{2}|\d{2}-\d{2}-\d{4})\]/g,
+		startDateRegex: /\[start::\s*([^[\]]+?)\s*\]/g,
+		createdDateRegex: /\[created::\s*([^[\]]+?)\s*\]/g,
+		scheduledDateRegex: /\[scheduled::\s*([^[\]]+?)\s*\]/g,
+		dueDateRegex: /\[due::\s*([^[\]]+?)\s*\]/g,
 		doneDateRegex: /\[completion::\s*(.*?)\]/g,
-		cancelledDateRegex:
-			/\[cancelled::\s*(\d{4}-\d{2}-\d{2}|\d{2}-\d{2}-\d{4})\]/g,
+		cancelledDateRegex: /\[cancelled::\s*([^[\]]+?)\s*\]/g,
 		recurrenceRegex: /\[recurring::.*?\]/g,
 		onCompletionRegex: /\[onCompletion::.*?\]/g,
 		dependsOnRegex: /\[dependsOn::\s*([^\]]+)\]/g,

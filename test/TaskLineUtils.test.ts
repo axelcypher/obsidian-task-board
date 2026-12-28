@@ -97,7 +97,7 @@ test("deleting a task leaves its neighbours alone", async () => {
 	}
 });
 
-test("deleting a nested task takes its sub-items along", { todo: "BUG TB-10: a nested task followed by a sibling is cached without its sub-items, so they are left behind" }, async () => {
+test("deleting a nested task takes its sub-items along", async () => {
 	const t = await startPlugin({ "a.md": "- Project\n\t- [ ] Task\n\t\t- [ ] Sub\n\t- [ ] Next\n" });
 	await deleteTaskFromFile(t.plugin, t.task("Task"));
 	assert.equal(t.text("a.md"), "- Project\n\t- [ ] Next\n");

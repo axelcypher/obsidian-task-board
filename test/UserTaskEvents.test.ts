@@ -58,7 +58,7 @@ test("a status chosen in the menu sets and removes the completion date", async (
 	}
 });
 
-test("a reminder written by the plugin is shown again", { todo: "BUG TB-20: (@date time) is not read, (@time) becomes 0T09:00" }, async () => {
+test("a reminder written by the plugin is shown again", async () => {
 	for (const notificationService of ["reminderPlugin", "obsiApp"]) {
 		const t = await startPlugin({ "a.md": "intro\n- [ ] A 📅 2026-12-31\n" }, { configure: (s) => (s.notificationService = notificationService) });
 		updateTaskItemReminder(t.plugin, t.task("A"), t.task("A"), "2026-12-31T09:00");

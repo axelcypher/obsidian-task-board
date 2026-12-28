@@ -352,9 +352,9 @@ export default class VaultScanner {
 							const dependsOn = extractDependsOn(line);
 							const reminder = extractReminder(
 								line,
-								startDate ? startDate[1] : "",
-								scheduledDate ? scheduledDate[1] : "",
-								dueDate ? dueDate[1] : "",
+								startDate,
+								scheduledDate,
+								dueDate,
 							);
 							const completionDate =
 								extractCompletionDate(line)?.[1] ?? "";
@@ -927,7 +927,7 @@ export function extractBody(
 			}
 			const requiredIndent = indentationString.repeat(n + 1);
 			if (!sanitizedLine.startsWith(requiredIndent)) {
-				return [];
+				break;
 			}
 		}
 
@@ -1173,17 +1173,10 @@ export function extractReminder(
 	// 	return match[0].replace("🔔", "").trim();
 	// }
 
-	// New patterns
-	// match = text.match(/\(\@(\d{4}-\d{2}-\d{2}( \d{2}:\d{2})?)\)/);
-	// if (match) {
-	// 	const dateStr = match[1];
-	// 	if (dateStr.includes(" ")) {
-	// 		const [date, time] = dateStr.split(" ");
-	// 		return `${date}T${time}`;
-	// 	} else {
-	// 		return `${dateStr}T09:00`;
-	// 	}
-	// }
+	match = text.match(/\(\@(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2})\)/);
+	if (match) {
+		return { parsedString: match[0], value: `${match[1]}T${match[2]}` };
+	}
 
 	match = text.match(/\(\@(\d{2}:\d{2})\)/);
 	if (match) {
@@ -1243,7 +1236,7 @@ export function extractCompletionDate(text: string): RegExpMatchArray | null {
 		return match;
 	}
 
-	match = text.match(/\@completion\(\s*([^ ]+)\)/);
+	match = text.match(/\@completion\(\s*(.*?)\)/);
 	if (match && match[1]) {
 		return match;
 	}
@@ -1268,7 +1261,7 @@ export function extractCancelledDate(text: string): RegExpMatchArray | null {
 		return match;
 	}
 
-	match = text.match(/\@cancelled\(\s*([^ ]+)\)/);
+	match = text.match(/\@cancelled\(\s*(.*?)\)/);
 	if (match && match[1]) {
 		return match;
 	}
