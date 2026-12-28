@@ -213,7 +213,7 @@ test("a unique id goes to the task itself and is only given once", async () => {
 	assert.equal(t.settings.uniqueIdCounter, 8);
 });
 
-test("a task gets its own id even if a sub-item has one", { todo: "BUG TB-37: the id of the sub-item is taken for the id of the task" }, async () => {
+test("a task gets its own id even if a sub-item has one", async () => {
 	const t = await startPlugin({}, { configure: (s) => (s.autoAddUniqueID = true) });
 	const { formattedTaskContent } = await formatter.addIdToTaskContent(t.plugin, "- [ ] A\n\t- [ ] Sub 🆔 7");
 	assert.match(formattedTaskContent.split("\n")[0], /🆔/u);

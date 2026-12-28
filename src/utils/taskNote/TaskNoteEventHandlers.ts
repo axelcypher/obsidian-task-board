@@ -8,10 +8,7 @@ import {
 	updateFrontmatterInMarkdownFile,
 } from "./TaskNoteUtils";
 import { checkboxStateSwitcher, isTaskLine } from "../CheckBoxUtils";
-import {
-	readDataOfVaultFile,
-	writeDataToVaultFile,
-} from "../MarkdownFileOperations";
+import { changeDataOfVaultFile } from "../MarkdownFileOperations";
 // import { moment as _moment } from "obsidian";
 import { statusTypeNames } from "src/interfaces/Enums";
 import { bugReporterManagerInsatance } from "src/managers/BugReporter";
@@ -183,55 +180,49 @@ export const handleTaskNoteBodyChange = async (
 		const file = plugin.app.vault.getFileByPath(updatedTask.filePath);
 		if (!file) return;
 
-		const fileContent = await readDataOfVaultFile(
-			plugin,
-			updatedTask.filePath,
-			true,
-		);
-		if (fileContent == null) return;
-
 		const oldBodyLines = Array.isArray(oldTask.body) ? oldTask.body : [];
 		const newBodyLines = Array.isArray(updatedTask.body)
 			? updatedTask.body
 			: [];
 
-		// The body of a task note consists of all task lines behind the frontmatter, see VaultScanner.
-		const frontmatter =
-			fileContent.match(/^---[\s\S]*?---\n?/)?.[0] ?? "";
-		const lines = fileContent.slice(frontmatter.length).split("\n");
-		const taskLineIndexes = lines.flatMap((line, index) =>
-			isTaskLine(line) ? [index] : [],
-		);
-
-		oldBodyLines.forEach((oldLine, i) => {
-			const newLine = newBodyLines[i];
-			if (newLine === undefined || newLine === oldLine) return;
-
-			const isOldLine = (index: number) =>
-				lines[index]?.trim() === oldLine.trim();
-			let index = taskLineIndexes[i];
-			if (!isOldLine(index)) {
-				// The note has been changed meanwhile, so only go by the text if there is no doubt which line is meant.
-				const candidates = taskLineIndexes.filter(isOldLine);
-				if (candidates.length !== 1) return;
-				index = candidates[0];
-			}
-			lines[index] = newLine;
-		});
-
-		await writeDataToVaultFile(
+		await changeDataOfVaultFile(
 			plugin,
 			updatedTask.filePath,
-			frontmatter + lines.join("\n"),
-		).then(() => {
-			// This is required to rescan the updated file and refresh the board.
-			sleep(1000).then(() => {
-				// This is required to rescan the updated file and refresh the board.
-				plugin.realTimeScanner.processAllUpdatedFiles(
-					updatedTask.filePath,
-					oldTask.id,
+			(fileContent) => {
+				// The body of a task note consists of all task lines behind the frontmatter, see VaultScanner.
+				const frontmatter =
+					fileContent.match(/^---[\s\S]*?---\n?/)?.[0] ?? "";
+				const lines = fileContent.slice(frontmatter.length).split("\n");
+				const taskLineIndexes = lines.flatMap((line, index) =>
+					isTaskLine(line) ? [index] : [],
 				);
-			});
+
+				oldBodyLines.forEach((oldLine, i) => {
+					const newLine = newBodyLines[i];
+					if (newLine === undefined || newLine === oldLine) return;
+
+					const isOldLine = (index: number) =>
+						lines[index]?.trim() === oldLine.trim();
+					let index = taskLineIndexes[i];
+					if (!isOldLine(index)) {
+						// The note has been changed meanwhile, so only go by the text if there is no doubt which line is meant.
+						const candidates = taskLineIndexes.filter(isOldLine);
+						if (candidates.length !== 1) return;
+						index = candidates[0];
+					}
+					lines[index] = newLine;
+				});
+
+				return frontmatter + lines.join("\n");
+			},
+		);
+
+		sleep(1000).then(() => {
+			// This is required to rescan the updated file and refresh the board.
+			plugin.realTimeScanner.processAllUpdatedFiles(
+				updatedTask.filePath,
+				oldTask.id,
+			);
 		});
 	} catch (error) {
 		bugReporterManagerInsatance.showNotice(

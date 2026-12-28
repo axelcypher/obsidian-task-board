@@ -89,6 +89,43 @@ export const writeDataToVaultFile = async (
 	}
 };
 
+/**
+ * Change the content of a file in the vault. Reading and writing belong together here, so changes made
+ * right after each other all arrive.
+ * @param plugin - TaskBoard plugin instance
+ * @param filePath - Path of the file to change
+ * @param change - Gets the content of the file and returns the new one
+ * @returns Promise<boolean> - Whether the file has been read and written
+ */
+export const changeDataOfVaultFile = async (
+	plugin: TaskBoard,
+	filePath: string,
+	change: (fileContent: string) => string,
+): Promise<boolean> => {
+	let isRead = false;
+	try {
+		const file = plugin.app.vault.getAbstractFileByPath(filePath);
+		if (!(file && file instanceof TFile))
+			throw `File not found at path: ${filePath}`;
+
+		await plugin.app.vault.process(file, (fileContent) => {
+			isRead = true;
+			return change(fileContent);
+		});
+		return true;
+	} catch (error) {
+		bugReporterManagerInsatance.showNotice(
+			isRead ? 77 : 76,
+			isRead
+				? `Error writing to file in vault. Make sure the following file exists : ${filePath}`
+				: `Error reading data from vault file. Couldnt able to read the following file : ${filePath}`,
+			String(error),
+			"MarkdownFileOperations.ts/changeDataOfVaultFile",
+		);
+		return false;
+	}
+};
+
 // export const writeDataToVaultFile = async (
 // 	plugin: TaskBoard,
 // 	filePath: string,

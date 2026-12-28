@@ -2,7 +2,6 @@
 
 import {
 	App,
-	normalizePath,
 	Notice,
 	Plugin,
 	PluginManifest,
@@ -640,14 +639,15 @@ export default class TaskBoard extends Plugin {
 			return;
 		}
 
-		const archivedPath = normalizePath(
-			this.settings.data.globalSettings.archivedTBNotesFolderPath,
-		);
-		let allowedFiles = this.renameQueue.filter((fileData) =>
-			fileTypeAllowedForScanning(
-				this.settings.data.globalSettings,
-				fileData.file,
-			),
+		const isAllowed = (file: TAbstractFile) =>
+			fileTypeAllowedForScanning(this.settings.data.globalSettings, file);
+		// A file that may no longer be scanned, e.g. in the archive folder, still has to leave the board.
+		const { Pending, Completed } = this.vaultScanner.tasksCache;
+		let allowedFiles = this.renameQueue.filter(
+			({ file, oldPath }) =>
+				isAllowed(file) ||
+				Pending?.[oldPath] !== undefined ||
+				Completed?.[oldPath] !== undefined,
 		);
 		const totalFilesLength = allowedFiles.length;
 
@@ -671,7 +671,7 @@ export default class TaskBoard extends Plugin {
 					this.realTimeScanner.onFileRenamed(
 						file,
 						oldPath,
-						archivedPath,
+						isAllowed(file),
 					);
 					processed++;
 

@@ -99,7 +99,7 @@ test("tomorrow is the next calendar day at the end of the year and when the cloc
 	}
 });
 
-test("tomorrow is the next day on the 25 hour day in October", { todo: "BUG TB-36: 24 hours are added to midnight, which is still the same day" }, async (context) => {
+test("tomorrow is the next day on the 25 hour day in October", async (context) => {
 	context.after(() => setNow(NOW));
 	setNow("2026-10-25T10:00:00+01:00");
 	const t = await startPlugin({ "a.md": NOTE });
@@ -128,13 +128,16 @@ test("a manually sorted column stores the new order and leaves the note alone", 
 	assert.equal(await reorder(4), "BCDA");
 });
 
-test("a card moved down lands where it was dropped", { todo: "BUG TB-40: its old place is still counted, it lands one position too low" }, async () => {
+test("a card moved down lands where it was dropped", async () => {
 	assert.equal(await reorder(2), "BACD"); // between B and C
 	assert.equal(await reorder(3), "BCAD"); // between C and D
 });
 
-test("every manually sorted column can be reordered", { todo: "BUG TB-39: undated, untagged and all pending columns refuse their own cards" }, () => {
+test("every manually sorted column can be reordered", () => {
 	for (const colType of ["dated", "otherTags", "undated", "untagged", "allPending"]) {
 		assert.equal(dragDrop.isTaskDropAllowed(column(1, colType), column(1, colType)), true, colType);
+	}
+	for (const colType of ["undated", "untagged", "allPending"]) {
+		assert.equal(dragDrop.isTaskDropAllowed(column(1, colType), column(2, colType)), false, colType);
 	}
 });

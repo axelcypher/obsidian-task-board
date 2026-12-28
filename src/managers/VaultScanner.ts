@@ -773,11 +773,14 @@ export function fileTypeAllowedForScanning(
 	file: TFile | TAbstractFile,
 ): boolean {
 	const filePath = file.path.toLocaleLowerCase();
+	// Compare whole folder names, "Archive 2025" is not part of "Archive".
+	const archivedTaskNotesFolder = globalSettings.archivedTBNotesFolderPath
+		.trim()
+		.replace(/\/+$/, "")
+		.toLowerCase();
 	const isFileInArchivedTaskNotesFolder =
-		globalSettings.archivedTBNotesFolderPath.trim() !== "" &&
-		filePath.startsWith(
-			globalSettings.archivedTBNotesFolderPath.toLowerCase(),
-		);
+		archivedTaskNotesFolder !== "" &&
+		filePath.startsWith(`${archivedTaskNotesFolder}/`);
 
 	if (
 		file instanceof TFolder ||
