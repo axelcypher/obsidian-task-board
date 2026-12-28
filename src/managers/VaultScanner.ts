@@ -114,6 +114,7 @@ export default class VaultScanner {
 	): Promise<string> {
 		try {
 			const fileNameWithPath = file.path;
+			let isFileChanged = false;
 			const fileContent = await readDataOfVaultFile(
 				this.plugin,
 				fileNameWithPath,
@@ -192,7 +193,7 @@ export default class VaultScanner {
 						scanFilters,
 					)
 				) {
-					this.tasksDetectedOrUpdated = true;
+					isFileChanged = true;
 
 					// Extract sub-tasks from the note content (excluding frontmatter)
 					const contentWithoutFrontmatter = fileContent.replace(
@@ -293,7 +294,7 @@ export default class VaultScanner {
 						oldCompletedFileCache,
 					);
 					if (pendingCacheCompare && completedCacheCompare) {
-						this.tasksDetectedOrUpdated = false;
+						isFileChanged = false;
 					}
 				}
 
@@ -305,6 +306,8 @@ export default class VaultScanner {
 					delete this.tasksCache.Completed[fileNameWithPath];
 				}
 
+				// Only set here and reset when saving, otherwise the next scanned file would hide this change.
+				if (isFileChanged) this.tasksDetectedOrUpdated = true;
 				return "true";
 			} else {
 				// Else, proceed with inline-tasks(checklists) detection inside the file content.
@@ -333,7 +336,7 @@ export default class VaultScanner {
 
 						const tags = extractTags(line);
 						if (scanFilterForTags(tags, scanFilters)) {
-							this.tasksDetectedOrUpdated = true;
+							isFileChanged = true;
 							const legacyId = extractTaskId(line);
 							const isThisCompletedTask = isTaskCompleted(
 								line,
@@ -492,7 +495,7 @@ export default class VaultScanner {
 				);
 
 				if (pendingCacheCompare) {
-					this.tasksDetectedOrUpdated = false;
+					isFileChanged = false;
 				} else {
 					// Moving the fileNameWithPath object to be placed at the top inside this.tasksCache.Pending, so that its shown at top inside columns as a default sorting criteria to show latest modified tasks on top.
 					const pending = this.tasksCache.Pending;
@@ -520,7 +523,7 @@ export default class VaultScanner {
 					// }
 				}
 
-				if (!completedCacheCompare) this.tasksDetectedOrUpdated = true;
+				if (!completedCacheCompare) isFileChanged = true;
 
 				// Cleanup the file-object if it doesnt contain any taskItem.
 				if (
@@ -541,7 +544,7 @@ export default class VaultScanner {
 					// }
 
 					delete this.tasksCache.Pending[fileNameWithPath];
-					this.tasksDetectedOrUpdated = true;
+					isFileChanged = true;
 				}
 
 				// secondCondition =
@@ -560,9 +563,11 @@ export default class VaultScanner {
 					oldCompletedFileCache
 				) {
 					delete this.tasksCache.Completed[fileNameWithPath];
-					this.tasksDetectedOrUpdated = true;
+					isFileChanged = true;
 				}
 
+				// Only set here and reset when saving, otherwise the next scanned file would hide this change.
+				if (isFileChanged) this.tasksDetectedOrUpdated = true;
 				return "true";
 			}
 		} catch (error) {
@@ -587,7 +592,7 @@ export default class VaultScanner {
 		try {
 			const scanFilters =
 				this.plugin.settings.data.globalSettings.scanFilters;
-			let isFileScanned: string = "";
+			let isAnyFileScanned = false;
 			for (const file of files) {
 				if (
 					file !== null &&
@@ -598,10 +603,11 @@ export default class VaultScanner {
 					)
 				) {
 					// TODO : Try testing if removing the await from the below line will going to speed up the process.
-					isFileScanned = await this.extractTasksFromFile(
+					const isFileScanned = await this.extractTasksFromFile(
 						file,
 						scanFilters,
 					);
+					if (isFileScanned === "true") isAnyFileScanned = true;
 				} else {
 					if (showNotice) {
 						new Notice(t("not-valid-file-type-for-scanning"), 5000);
@@ -610,7 +616,7 @@ export default class VaultScanner {
 			}
 
 			let result = false;
-			if (isFileScanned === "true") {
+			if (isAnyFileScanned) {
 				if (showNotice) {
 					new Notice(t("tasks-refreshed-successfully"));
 				}
@@ -683,6 +689,8 @@ export default class VaultScanner {
 	async saveTasksToJsonCache() {
 		// if (!this.tasksDetectedOrUpdated) return;
 
+		// Before writing, so that a change found meanwhile is saved afterwards.
+		this.tasksDetectedOrUpdated = false;
 		this.tasksCache.Modified_at = getCurrentLocalDateTimeString();
 		const result = await writeJsonCacheDataToDisk(
 			this.plugin,
@@ -701,7 +709,6 @@ export default class VaultScanner {
 			// 		eventEmitter.emit("REFRESH_COLUMN");
 			// 	}
 		}, 100);
-		this.tasksDetectedOrUpdated = false;
 
 		return result;
 

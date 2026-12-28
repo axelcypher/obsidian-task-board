@@ -163,7 +163,7 @@ test("deleted notes leave the board, new ones appear", async () => {
 	assert.deepEqual(titles(t), ["- [ ] B", "- [ ] C"]);
 });
 
-test("the second deleted note leaves the board as well", { todo: "BUG TB-24: the queue is only processed once per session" }, async () => {
+test("the second deleted note leaves the board as well", async () => {
 	const t = await startPlugin({ "a.md": "- [ ] A\n", "b.md": "- [ ] B\n" });
 	for (const path of ["a.md", "b.md"]) {
 		await t.vault.trash(t.vault.getFileByPath(path)!, true);
@@ -172,7 +172,7 @@ test("the second deleted note leaves the board as well", { todo: "BUG TB-24: the
 	assert.deepEqual(titles(t), []);
 });
 
-test("the second new note appears on the board as well", { todo: "BUG TB-24: the queue is only processed once per session" }, async () => {
+test("the second new note appears on the board as well", async () => {
 	const t = await startPlugin();
 	for (const path of ["a.md", "b.md"]) {
 		await t.vault.create(path, `- [ ] in ${path}\n`);
@@ -183,6 +183,7 @@ test("the second new note appears on the board as well", { todo: "BUG TB-24: the
 
 /** Lets a sync client change the vault while Obsidian is closed, then starts the plugin again. */
 async function restartAfter(change: (vault: App["vault"]) => Promise<unknown>) {
+	setNow("2026-12-24T10:15:30+01:00"); // an earlier test may have moved the clock on
 	const app = new App();
 	await startPlugin({ "a.md": "- [ ] A\n", "b.md": "- [ ] B\n" }, { app });
 	app.vault.handlers.clear();
@@ -201,7 +202,7 @@ test("changes made while Obsidian was closed are found at the next start", async
 	assert.equal(onDisk(t).Pending["a.md"][0].title, "- [ ] A changed");
 });
 
-test("a changed task is saved even if the last scanned note has none", { todo: "BUG TB-25: each scanned note overwrites the mark that something changed, so the board shows the old state" }, async () => {
+test("a changed task is saved even if the last scanned note has none", async () => {
 	const t = await restartAfter(async (vault) => {
 		await vault.modify(vault.getFileByPath("a.md")!, "- [ ] A changed\n");
 		await vault.create("new.md", "text\n");

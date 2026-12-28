@@ -726,6 +726,7 @@ export default class TaskBoard extends Plugin {
 			// Clear existing timer and set a new one
 			if (!this.deleteProcessingTimer) {
 				this.deleteProcessingTimer = setTimeout(() => {
+					this.deleteProcessingTimer = null;
 					this.processDeleteQueue();
 				}, this.QUEUE_DELAY);
 			} else {
@@ -749,6 +750,9 @@ export default class TaskBoard extends Plugin {
 			fileTypeAllowedForScanning(this.settings.data.globalSettings, file),
 		);
 		const totalFilesLength = allowedFiles.length;
+
+		// Empty the global queue
+		this.deleteQueue = [];
 
 		if (allowedFiles.length > 0) {
 			if (allowedFiles.length > 20) {
@@ -814,6 +818,7 @@ export default class TaskBoard extends Plugin {
 		// Clear existing timer and set a new one
 		if (!this.createProcessingTimer) {
 			this.createProcessingTimer = setTimeout(() => {
+				this.createProcessingTimer = null;
 				this.processCreateQueue();
 			}, this.QUEUE_DELAY);
 		} else {
@@ -836,6 +841,9 @@ export default class TaskBoard extends Plugin {
 			fileTypeAllowedForScanning(this.settings.data.globalSettings, file),
 		);
 		const totalFilesLength = allowedFiles.length;
+
+		// Empty the global queue
+		this.createQueue = [];
 
 		this.plugin.vaultScanner.refreshTasksFromFiles(allowedFiles, false);
 
